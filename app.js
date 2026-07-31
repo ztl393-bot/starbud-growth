@@ -288,6 +288,7 @@ function saveSettings() {
 }
 
 document.addEventListener("click", e => {
+  if (e.target.closest('[value="cancel"]')) { e.preventDefault(); document.getElementById("modal").close(); return; }
   const view = e.target.closest("[data-view]")?.dataset.view; if (view) return setView(view);
   const task = e.target.closest("[data-task]")?.dataset.task; if (task) return toggleTask(task);
   const module = e.target.closest("[data-module]")?.dataset.module; if (module) return renderModuleLesson(module);
