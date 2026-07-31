@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8fbff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="星芽成长台">
+  <title>星芽成长台</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <span class="brand-mark">🌱</span>
+        <div><strong>星芽成长台</strong><small id="brandChildName">宝贝的成长空间</small></div>
+      </div>
+      <nav id="mainNav"></nav>
+      <button class="nav-item parent-entry" data-view="parent"><span>⚙️</span><b>家长中心</b></button>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="打开菜单">☰</button>
+        <div><p class="eyebrow" id="dateLabel"></p><h1 id="pageTitle">今天</h1></div>
+        <div class="reward-strip">
+          <div title="连续完成天数"><span>🔥</span><b id="streakValue">0</b><small>天</small></div>
+          <div title="可用星星"><span>⭐</span><b id="starValue">0</b></div>
+          <button class="avatar-button" id="quickPet" title="看看小芽">🐰</button>
+        </div>
+      </header>
+      <section id="appContent" class="content" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <dialog id="modal">
+    <form method="dialog" class="modal-card" id="modalForm">
+      <div class="modal-head"><h2 id="modalTitle"></h2><button value="cancel" aria-label="关闭">✕</button></div>
+      <div id="modalBody"></div>
+      <div class="modal-actions" id="modalActions"></div>
+    </form>
+  </dialog>
+
+  <script src="cloud-sync.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js"));
+    }
+  </script>
+</body>
+</html>

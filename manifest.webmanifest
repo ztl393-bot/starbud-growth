@@ -1,0 +1,13 @@
+{
+  "name": "星芽成长台",
+  "short_name": "星芽",
+  "description": "宝贝的家庭学习、习惯和成长记录空间",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f8fb",
+  "theme_color": "#f8fbff",
+  "icons": [{"src":"app-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
