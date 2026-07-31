@@ -83,6 +83,7 @@ function buildNav() {
   const nav = document.getElementById("mainNav");
   nav.innerHTML = `<button class="nav-item" data-view="today"><span>🏠</span><b>今天</b></button>
     <button class="nav-item" data-view="modules"><span>🧩</span><b>学习乐园</b></button>
+    <button class="nav-item" data-view="growth"><span>🌳</span><b>成长档案</b></button>
     <button class="nav-item" data-view="pet"><span>🐰</span><b>我的小芽</b></button>`;
 }
 function updateHeader() {
@@ -100,6 +101,7 @@ function setView(view) {
   document.getElementById("pageTitle").textContent = titles[view] || "星芽成长台";
   if (view === "today") renderToday();
   else if (view === "modules") renderModules();
+  else if (view === "growth") renderGrowth();
   else if (view === "pet") renderPet();
   else if (view === "parent") renderParent();
 }
@@ -198,7 +200,7 @@ function carePet(type) {
 }
 
 function renderParent() {
-  const labels = { overview:"概览", content:"内容库", schedule:"今日安排", goals:"周目标", records:"学习记录", settings:"设置" };
+  const labels = { overview:"概览", content:"内容库", schedule:"学习计划", goals:"周目标", records:"学习记录", settings:"设置" };
   document.getElementById("appContent").innerHTML = `<div class="panel"><div class="parent-tabs">${Object.entries(labels).map(([k,v])=>`<button class="parent-tab ${parentTab===k?"active":""}" data-parent-tab="${k}">${v}</button>`).join("")}</div><div id="parentPane">${parentPane()}</div></div>`;
 }
 function cloudPanel() {
