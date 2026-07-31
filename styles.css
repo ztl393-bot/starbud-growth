@@ -197,3 +197,52 @@ dialog::backdrop { background: rgba(28,42,57,.45); }
   .day-dot { min-width: 0; }
   .badge-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+.lesson-library { display: grid; gap: 12px; }
+.lesson-entry { min-height: 96px; padding: 16px; display: grid; grid-template-columns: 58px 1fr auto; gap: 14px; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.lesson-entry-icon { width: 58px; height: 58px; border-radius: 8px; display: grid; place-items: center; background: #f1f7fa; font-size: 30px; }
+.lesson-entry h3 { margin: 5px 0 3px; font-size: 17px; }
+.lesson-entry p { margin: 0; color: var(--muted); font-size: 13px; }
+.poem-card small { color: var(--muted); }
+.poem-lines { margin: 24px auto; padding: 20px; max-width: 360px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.poem-lines p { margin: 8px 0; color: var(--ink); font-size: 23px; line-height: 1.7; }
+.primary-option { color: #fff; background: var(--blue-deep); border-color: var(--blue-deep); }
+.math-prompt { min-height: 108px; display: grid; place-items: center; font-size: 42px; font-weight: 700; color: #223c55; background: #f2f9fc; border-radius: 8px; padding: 18px; }
+.math-card h2 { font-size: 23px; margin: 20px 0 14px; }
+.math-options { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+.math-option { min-height: 70px; border: 2px solid #ccd8e2; border-radius: 8px; background: #fff; color: var(--ink); font-size: 26px; font-weight: 700; }
+.math-option:hover { border-color: var(--blue); background: #f1fbff; }
+.math-option.correct { border-color: #42a878; background: #e9f8f0; color: #21714d; }
+.math-option.wrong { border-color: #de6b62; background: #fff0ef; color: #a23e37; }
+.answer-feedback { margin: 16px 0; padding: 12px; border-radius: 7px; font-weight: 700; }
+.answer-feedback.good { background: #e9f8f0; color: #21714d; }
+.answer-feedback.retry { background: #fff4e3; color: #8c5c12; }
+.next-question { min-width: 150px; }
+.habit-overview { padding: 20px 24px; display: flex; gap: 20px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.habit-overview h2 { margin: 4px 0; font-size: 20px; }
+.habit-overview p, .habit-overview small { margin: 0; color: var(--muted); }
+.habit-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 18px; }
+.habit-card { min-height: 88px; padding: 14px; display: grid; grid-template-columns: 30px 48px 1fr auto; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.habit-card.done { background: #eff9f3; border-color: #acd8bf; }
+.habit-check { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid #aebbc7; border-radius: 50%; color: #fff; }
+.habit-card.done .habit-check { background: var(--green); border-color: var(--green); }
+.habit-emoji { font-size: 27px; }
+.habit-card b, .habit-card small { display: block; }
+.habit-card small { margin-top: 3px; color: var(--muted); }
+.habit-card em { font-style: normal; color: var(--blue-deep); font-size: 12px; white-space: nowrap; }
+.habit-week { display: grid; grid-template-columns: repeat(7,1fr); gap: 8px; }
+.habit-week div { min-height: 82px; padding: 9px 4px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); }
+.habit-week span { filter: grayscale(1); opacity: .35; font-size: 22px; }
+.habit-week .complete { background: #eff9f3; border-color: #acd8bf; color: var(--ink); }
+.habit-week .complete span { filter: none; opacity: 1; }
+.habit-week small { font-size: 11px; }
+@media (max-width: 640px) {
+  .lesson-entry { grid-template-columns: 48px 1fr; }
+  .lesson-entry-icon { width: 48px; height: 48px; }
+  .lesson-entry .primary { grid-column: 1 / -1; width: 100%; }
+  .math-options { gap: 8px; }
+  .math-option { min-height: 62px; }
+  .habit-list { grid-template-columns: 1fr; }
+  .habit-card { grid-template-columns: 28px 42px 1fr auto; }
+  .habit-week { gap: 4px; }
+  .habit-week div { min-width: 0; min-height: 72px; }
+}

@@ -15,12 +15,22 @@ const seed = {
   rewards: { stars: 0, streak: 0, pet: { full: 40, clean: 60, happy: 50 } },
   weeklyGoals: { english: 3, literacy: 3, poetry: 2, math: 3, dance: 2, art: 2, habit: 5 },
   moments: [],
+  habits: [
+    { id: "hb1", title: "早晚刷牙", emoji: "🪥", period: "早晚", active: true },
+    { id: "hb2", title: "自己收拾玩具", emoji: "🧸", period: "睡前", active: true },
+    { id: "hb3", title: "独立穿衣", emoji: "👕", period: "早晨", active: true },
+    { id: "hb4", title: "阅读15分钟", emoji: "📚", period: "晚间", active: true },
+    { id: "hb5", title: "主动说谢谢", emoji: "💛", period: "全天", active: true }
+  ],
+  habitLogs: {},
   contents: [
     { id: "e1", module: "english", title: "My Family", detail: "mom, dad, baby；I love my family.", difficulty: "启蒙", emoji: "👨‍👩‍👧", active: true },
     { id: "e2", module: "english", title: "Colors", detail: "red, blue, yellow, green", difficulty: "启蒙", emoji: "🌈", active: true },
     { id: "c1", module: "literacy", title: "大、小、人", detail: "看图识字并组成简单词语", difficulty: "启蒙", emoji: "🀄", active: true },
-    { id: "p1", module: "poetry", title: "咏鹅", detail: "唐·骆宾王", difficulty: "简单", emoji: "🦢", active: true },
-    { id: "m1", module: "math", title: "5以内数量配对", detail: "数一数，选择正确数字", difficulty: "启蒙", emoji: "🍎", active: true },
+    { id: "p1", module: "poetry", title: "咏鹅", detail: "唐·骆宾王", difficulty: "简单", emoji: "🦢", active: true, poem: { author: "唐·骆宾王", lines: ["鹅，鹅，鹅，","曲项向天歌。","白毛浮绿水，","红掌拨清波。"] } },
+    { id: "p2", module: "poetry", title: "静夜思", detail: "唐·李白", difficulty: "简单", emoji: "🌙", active: true, poem: { author: "唐·李白", lines: ["床前明月光，","疑是地上霜。","举头望明月，","低头思故乡。"] } },
+    { id: "m1", module: "math", title: "5以内数量配对", detail: "看图数一数，选出正确数字", difficulty: "启蒙", emoji: "🍎", active: true, questions: [{ prompt:"🍎 🍎 🍎", ask:"一共有几个苹果？", options:["2","3","4"], answer:"3" },{ prompt:"⭐ ⭐ ⭐ ⭐", ask:"一共有几颗星？", options:["3","4","5"], answer:"4" },{ prompt:"🐟 🐟", ask:"一共有几条鱼？", options:["1","2","3"], answer:"2" }] },
+    { id: "m2", module: "math", title: "5以内加法", detail: "用实物理解合起来是多少", difficulty: "基础", emoji: "➕", active: true, questions: [{ prompt:"2 + 1", ask:"等于多少？", options:["2","3","4"], answer:"3" },{ prompt:"1 + 3", ask:"等于多少？", options:["3","4","5"], answer:"4" },{ prompt:"2 + 2", ask:"等于多少？", options:["3","4","5"], answer:"4" }] },
     { id: "d1", module: "dance", title: "基本律动", detail: "跟音乐完成10分钟基本律动", difficulty: "启蒙", emoji: "🎵", active: true },
     { id: "a1", module: "art", title: "我的彩色花园", detail: "用三种颜色画一座花园", difficulty: "自由创作", emoji: "🌷", active: true },
     { id: "h1", module: "habit", title: "收拾玩具", detail: "玩具用完后放回原位", difficulty: "每日", emoji: "🧹", active: true }
@@ -52,7 +62,10 @@ function normalizeState(saved) {
     profile: { ...seed.profile, ...(saved.profile || {}) },
     rewards: { ...seed.rewards, ...(saved.rewards || {}), pet: { ...seed.rewards.pet, ...(saved.rewards?.pet || {}) } },
     weeklyGoals: { ...seed.weeklyGoals, ...(saved.weeklyGoals || {}) },
-    moments: saved.moments || []
+    contents: [...seed.contents.map(base => ({...base, ...(saved.contents || []).find(item => item.id === base.id)})), ...(saved.contents || []).filter(item => !seed.contents.some(base => base.id === item.id))],
+    moments: saved.moments || [],
+    habits: saved.habits || structuredClone(seed.habits),
+    habitLogs: saved.habitLogs || {}
   };
 }
 function loadState() {
@@ -84,6 +97,7 @@ function buildNav() {
   nav.innerHTML = `<button class="nav-item" data-view="today"><span>🏠</span><b>今天</b></button>
     <button class="nav-item" data-view="modules"><span>🧩</span><b>学习乐园</b></button>
     <button class="nav-item" data-view="growth"><span>🌳</span><b>成长档案</b></button>
+    <button class="nav-item" data-view="habits"><span>✅</span><b>习惯养成</b></button>
     <button class="nav-item" data-view="pet"><span>🐰</span><b>我的小芽</b></button>`;
 }
 function updateHeader() {
@@ -97,11 +111,12 @@ function setView(view) {
   currentView = view;
   document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.view === view));
   document.querySelector(".sidebar").classList.remove("open");
-  const titles = { today: "今天", modules: "学习乐园", growth: "成长档案", pet: `我的${state.profile.petName}`, parent: "家长中心", lesson: "一起学习" };
+  const titles = { today: "今天", modules: "学习乐园", growth: "成长档案", habits: "习惯养成", pet: `我的${state.profile.petName}`, parent: "家长中心", lesson: "一起学习" };
   document.getElementById("pageTitle").textContent = titles[view] || "星芽成长台";
   if (view === "today") renderToday();
   else if (view === "modules") renderModules();
   else if (view === "growth") renderGrowth();
+  else if (view === "habits") renderHabits();
   else if (view === "pet") renderPet();
   else if (view === "parent") renderParent();
 }
@@ -128,11 +143,40 @@ function renderModules() {
   document.getElementById("appContent").innerHTML = `<div class="welcome"><div><h2>选择今天想探索的内容</h2><p>兴趣是最好的开始，学一会儿也很棒。</p></div></div><div class="grid module-grid">${Object.entries(moduleMeta).map(([k,v]) => moduleCard(k,v)).join("")}</div>`;
 }
 function renderModuleLesson(module) {
-  const items = state.contents.filter(x => x.module === module && x.active); const meta = moduleMeta[module];
+  const items = state.contents.filter(x => x.module === module && x.active);
+  const meta = moduleMeta[module];
   document.getElementById("pageTitle").textContent = meta.label;
-  if (!items.length) { document.getElementById("appContent").innerHTML = `<div class="empty">这个课程还没有内容，请让家长添加。</div>`; return; }
-  const item = items[Math.floor(Math.random()*items.length)];
-  document.getElementById("appContent").innerHTML = `<div class="practice"><div class="section-head"><div><h2>${meta.icon} ${meta.label}</h2><p>${escapeHtml(item.difficulty)}</p></div><button class="secondary" data-action="back-modules">返回</button></div><article class="lesson-card"><div class="lesson-emoji">${item.emoji || meta.icon}</div><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.detail)}</p><div class="answer-options"><button class="option" data-practice="try">我来试一试</button><button class="option" data-practice="done">我学会了</button></div></article></div>`;
+  if (!items.length) { document.getElementById("appContent").innerHTML = '<div class="empty">这个课程还没有内容，请让家长添加。</div>'; return; }
+  document.getElementById("appContent").innerHTML = '<div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'课程</h2><p>'+meta.description+'</p></div><button class="secondary" data-action="back-modules">返回</button></div><div class="lesson-library">'+items.map(item=>'<article class="lesson-entry"><div class="lesson-entry-icon">'+(item.emoji||meta.icon)+'</div><div><span class="pill">'+escapeHtml(item.difficulty)+'</span><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.detail)+'</p></div><button class="primary" data-lesson="'+item.id+'">开始</button></article>').join('')+'</div>';
+}
+function openLesson(id) {
+  const item=getContent(id); if(!item) return;
+  const meta=moduleMeta[item.module];
+  document.getElementById("pageTitle").textContent=item.title;
+  if(item.module==="math" && item.questions?.length) return renderMathQuestion(id,0);
+  if(item.module==="poetry" && item.poem) {
+    const poemText=[item.title,item.poem.author,...item.poem.lines].join("，");
+    document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' 古诗共读</h2><p>先听一遍，再跟读，最后试着背一背</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card poem-card"><div class="lesson-emoji">'+(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><small>'+escapeHtml(item.poem.author)+'</small><div class="poem-lines">'+item.poem.lines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')+'</div><div class="answer-options"><button class="option" data-speak="'+escapeHtml(poemText)+'">🔊 听古诗</button><button class="option primary-option" data-finish-lesson="'+item.id+'">我会朗读了</button></div></article></div>';
+    return;
+  }
+  const speak = item.module==="english" ? '<button class="option" data-speak="'+escapeHtml(item.title+'. '+item.detail)+'">🔊 听一听</button>' : '<button class="option" data-action="practice-try">跟着家长试一试</button>';
+  document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'</h2><p>'+escapeHtml(item.difficulty)+'</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card"><div class="lesson-emoji">'+(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.detail)+'</p><div class="answer-options">'+speak+'<button class="option primary-option" data-finish-lesson="'+item.id+'">我完成了</button></div></article></div>';
+}
+function renderMathQuestion(id,index,selected="") {
+  const item=getContent(id), q=item?.questions?.[index]; if(!q) return finishPractice(id);
+  const answered=Boolean(selected), correct=selected===q.answer;
+  document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>🔢 '+escapeHtml(item.title)+'</h2><p>第 '+(index+1)+' / '+item.questions.length+' 题</p></div><button class="secondary" data-module="math">退出练习</button></div><article class="lesson-card math-card"><div class="math-prompt">'+escapeHtml(q.prompt)+'</div><h2>'+escapeHtml(q.ask)+'</h2><div class="math-options">'+q.options.map(option=>'<button class="math-option '+(answered&&option===q.answer?'correct ':'')+(answered&&option===selected&&option!==q.answer?'wrong':'')+'" data-math-id="'+id+'" data-question="'+index+'" data-answer="'+option+'" '+(answered?'disabled':'')+'>'+escapeHtml(option)+'</button>').join('')+'</div>'+(answered?'<div class="answer-feedback '+(correct?'good':'retry')+'">'+(correct?'答对啦！':'再数一数，正确答案是 '+q.answer)+'</div><button class="primary next-question" data-next-question="'+id+'" data-next-index="'+(index+1)+'">'+(index+1<item.questions.length?'下一题':'完成练习')+'</button>':'')+'</article></div>';
+}
+function finishPractice(id) {
+  const item=getContent(id); if(!item) return;
+  const already=state.records.some(r=>r.contentId===id && dateKey(r.date)===todayKey() && r.result==="练习完成");
+  if(!already){state.records.push({id:crypto.randomUUID(),taskId:null,contentId:id,date:new Date().toISOString(),result:"练习完成"});state.rewards.stars++;}
+  saveState(); toast(already?"今天已经完成过这项练习":"练习完成，得到 1 颗星 ⭐"); renderModuleLesson(item.module);
+}
+function speakLesson(text) {
+  if(!("speechSynthesis" in window)) return toast("当前浏览器暂不支持朗读");
+  speechSynthesis.cancel(); const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang=/[A-Za-z]/.test(text) && !/[一-龥]/.test(text)?"en-US":"zh-CN"; utterance.rate=.82; speechSynthesis.speak(utterance);
 }
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id); if (!t) return;
@@ -143,6 +187,39 @@ function toggleTask(id) {
   saveState(); renderToday();
 }
 
+function habitDoneIds(date=todayKey()) { return new Set(state.habitLogs[date] || []); }
+function habitStreak() {
+  const active=state.habits.filter(h=>h.active); if(!active.length) return 0;
+  let streak=0, cursor=new Date();
+  if(active.some(h=>!habitDoneIds(dateKey(cursor)).has(h.id))) cursor.setDate(cursor.getDate()-1);
+  for(let i=0;i<60;i++){const done=habitDoneIds(dateKey(cursor));if(active.every(h=>done.has(h.id))){streak++;cursor.setDate(cursor.getDate()-1);}else break;}
+  return streak;
+}
+function renderHabits() {
+  const active=state.habits.filter(h=>h.active), done=habitDoneIds(), completed=active.filter(h=>done.has(h.id)).length;
+  const pct=active.length?Math.round(completed/active.length*100):0;
+  const recent=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d;});
+  document.getElementById("appContent").innerHTML='<div class="welcome"><div><h2>今天的好习惯</h2><p>每天做好一点点，慢慢变成自己的能力。</p></div><button class="secondary" data-action="add-habit">＋ 新习惯</button></div>'+
+    '<section class="habit-overview"><div class="progress-ring" style="--progress:'+pct+'%"><b>'+completed+'/'+active.length+'</b></div><div><small>今日进度</small><h2>'+(completed===active.length&&active.length?'全部完成，真棒！':'还有 '+(active.length-completed)+' 个小习惯')+'</h2><p>连续全部完成 <b>'+habitStreak()+'</b> 天</p></div></section>'+
+    '<div class="habit-list">'+active.map(h=>'<button class="habit-card '+(done.has(h.id)?'done':'')+'" data-habit="'+h.id+'"><span class="habit-check">'+(done.has(h.id)?'✓':'')+'</span><span class="habit-emoji">'+h.emoji+'</span><span><b>'+escapeHtml(h.title)+'</b><small>'+escapeHtml(h.period)+'</small></span><em>'+(done.has(h.id)?'已完成':'+1 ⭐')+'</em></button>').join('')+'</div>'+
+    '<div class="section-head"><div><h2>最近7天</h2><p>全部完成的一天会点亮一片叶子</p></div></div><div class="habit-week">'+recent.map(d=>{const key=dateKey(d),ids=habitDoneIds(key),all=active.length&&active.every(h=>ids.has(h.id));return '<div class="'+(all?'complete':'')+'"><span>🍃</span><b>'+['日','一','二','三','四','五','六'][d.getDay()]+'</b><small>'+ids.size+'/'+active.length+'</small></div>'}).join('')+'</div>';
+}
+function toggleHabit(id) {
+  const date=todayKey(), ids=habitDoneIds(date), wasDone=ids.has(id);
+  if(wasDone){ids.delete(id);state.rewards.stars=Math.max(0,state.rewards.stars-1);}else{ids.add(id);state.rewards.stars++;}
+  state.habitLogs[date]=Array.from(ids); saveState(); renderHabits(); toast(wasDone?"已取消打卡":"好习惯打卡成功，得到 1 颗星 ⭐");
+}
+function openHabitModal() {
+  const modal=document.getElementById("modal");
+  document.getElementById("modalTitle").textContent="添加家庭习惯";
+  document.getElementById("modalBody").innerHTML='<div class="form-grid"><label>图标<input name="emoji" value="🌟" maxlength="4"></label><label>时间<select name="period"><option>早晨</option><option>全天</option><option>晚间</option><option>睡前</option><option>早晚</option></select></label><label class="span-2">习惯名称<input name="title" required maxlength="30" placeholder="例如：饭前自己洗手"></label></div>';
+  document.getElementById("modalActions").innerHTML='<button class="secondary" value="cancel">取消</button><button class="primary" value="default" data-save-habit>保存习惯</button>'; modal.showModal();
+}
+function saveHabit() {
+  const form=document.getElementById("modalForm");if(!form.reportValidity())return;
+  const data=Object.fromEntries(new FormData(form).entries());state.habits.push({id:crypto.randomUUID(),...data,active:true});
+  saveState();document.getElementById("modal").close();renderHabits();toast("新习惯已添加");
+}
 function renderGrowth() {
   const dates = weekDates();
   const weeklyDone = weekRecords().length;
@@ -291,6 +368,12 @@ document.addEventListener("click", e => {
   if (e.target.closest('[value="cancel"]')) { e.preventDefault(); document.getElementById("modal").close(); return; }
   const view = e.target.closest("[data-view]")?.dataset.view; if (view) return setView(view);
   const task = e.target.closest("[data-task]")?.dataset.task; if (task) return toggleTask(task);
+  const habit = e.target.closest("[data-habit]")?.dataset.habit; if (habit) return toggleHabit(habit);
+  const lesson = e.target.closest("[data-lesson]")?.dataset.lesson; if (lesson) return openLesson(lesson);
+  const answerButton = e.target.closest("[data-answer]"); if (answerButton) return renderMathQuestion(answerButton.dataset.mathId,Number(answerButton.dataset.question),answerButton.dataset.answer);
+  const nextButton = e.target.closest("[data-next-question]"); if (nextButton) { const item=getContent(nextButton.dataset.nextQuestion),index=Number(nextButton.dataset.nextIndex); return index>=item.questions.length?finishPractice(item.id):renderMathQuestion(item.id,index); }
+  const finishLesson = e.target.closest("[data-finish-lesson]")?.dataset.finishLesson; if (finishLesson) return finishPractice(finishLesson);
+  const speakButton = e.target.closest("[data-speak]"); if (speakButton) return speakLesson(speakButton.dataset.speak);
   const module = e.target.closest("[data-module]")?.dataset.module; if (module) return renderModuleLesson(module);
   const tab = e.target.closest("[data-parent-tab]")?.dataset.parentTab; if (tab) return setParentTab(tab);
   const pet = e.target.closest("[data-pet]")?.dataset.pet; if (pet) return carePet(pet);
@@ -298,6 +381,7 @@ document.addEventListener("click", e => {
   const toggle = e.target.closest("[data-toggle-content]")?.dataset.toggleContent; if (toggle) { const c=getContent(toggle); c.active=!c.active; saveState(); return renderParent(); }
   const save = e.target.closest("[data-save-content]"); if (save) { e.preventDefault(); return saveContent(save.dataset.saveContent); }
   const saveMomentButton = e.target.closest("[data-save-moment]"); if (saveMomentButton) { e.preventDefault(); return saveMoment(); }
+  const saveHabitButton = e.target.closest("[data-save-habit]"); if (saveHabitButton) { e.preventDefault(); return saveHabit(); }
   const deleteMomentButton = e.target.closest("[data-delete-moment]"); if (deleteMomentButton) return deleteMoment(deleteMomentButton.dataset.deleteMoment);
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "all-modules" || action === "back-modules") return setView("modules");
@@ -305,6 +389,8 @@ document.addEventListener("click", e => {
   if (action === "save-settings") return saveSettings();
   if (action === "save-goals") return saveGoals();
   if (action === "add-moment") return openMomentModal();
+  if (action === "add-habit") return openHabitModal();
+  if (action === "practice-try") return toast("跟着示范做一遍，再点完成");
   if (action === "cloud-signin") return cloudAuth("signin");
   if (action === "cloud-signup") return cloudAuth("signup");
   if (action === "sync-now") return syncNow();
