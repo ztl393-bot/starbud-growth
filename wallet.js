@@ -1,0 +1,428 @@
+(() => {
+  "use strict";
+
+  const $ = selector => document.querySelector(selector);
+  const {today, monday, shift, validate, create, parseAmount, summary, format} = window.AllowanceLedger;
+  const cloud = window.starbudCloud;
+  const entry = $("#entry");
+  const currency = cents => "¥" + format(cents);
+  const icon = (name, style = "") => `<svg aria-hidden="true" class="${style}"><use href="#${name}"/></svg>`;
+  const monthDay = day => `${+day.slice(5,7)}月${+day.slice(8,10)}日`;
+  const periodName = week => {
+    const current = monday(today());
+    return current === week ? "本周" : shift(current,-7) === week ? "上周" : monthDay(week);
+  };
+  const getTime = value => new Date(value).toTimeString().slice(0,5);
+  const localPref = "starbud-wallet-local-preferred-v1";
+  let mode, owner, book, version, week, seenDay, editing, draft, toastTimer;
+  let filter = "all", saving = false, loading = false, requestId = 0, ticket = 0;
+  const currentOwner = () => cloud.isSignedIn() ? cloud.session.user.id : null;
+  const validPhoto = src => typeof src === "string" && src.startsWith("data:image/jpeg;base64,");
+
+  function tell(message) {
+    clearTimeout(toastTimer);
+    $("#status").textContent = message;
+    toastTimer = setTimeout(() => { $("#status").textContent = ""; }, 2400);
+  }
+
+  // 本机账本独立保存，绝不随家庭账号自动上传。读写在同一事务中完成。
+  function deviceBook(next, expected) {
+    return new Promise((resolve, reject) => {
+      const fail = () => reject(Error("无法保存本机账本，请确认浏览器允许存储且空间充足。"));
+      const open = indexedDB.open("starbud-device-wallet", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("ledger");
+      open.onerror = fail;
+      open.onblocked = fail;
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("ledger", next ? "readwrite" : "readonly");
+        const store = tx.objectStore("ledger");
+        const read = store.get("book");
+        let result;
+        read.onsuccess = () => {
+          result = read.result || {book:null,version:null};
+          if (!next) return;
+          if (result.version !== expected) {
+            reject(Error("账本已在其他页面修改，请刷新后再试。"));
+            tx.abort();
+            return;
+          }
+          result = {book:next,version:(expected || 0)+1};
+          store.put(result, "book");
+        };
+        tx.onabort = fail;
+        tx.oncomplete = () => resolve(result);
+        db.close();
+      };
+    });
+  }
+
+  function showLogin(error = "") {
+    ticket++;
+    document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+    book = version = owner = mode = draft = editing = null;
+    $("#ledger").hidden = true;
+    $("#rows").replaceChildren();
+    $("#photoDraft").replaceChildren();
+    $("#fullPhoto").replaceChildren();
+    $("#purchase").reset();
+    $("#gate").hidden = false;
+    $("#password").value = "";
+    const signed = cloud.isSignedIn();
+    $("#accessTitle").textContent = signed ? "家庭账本" : "家庭账号登录";
+    $("#accessHint").textContent = signed ? cloud.userEmail() : "用成长台账号登录，同步账单和照片。";
+    $("#credentials").hidden = $("#signup").hidden = signed;
+    $("#credentials").querySelectorAll("input").forEach(el => {el.disabled = signed;});
+    $("#logout").hidden = !signed;
+    $("#login").disabled = $("#signup").disabled = false;
+    $("#login").textContent = signed ? "打开家庭账本" : "登录家庭账本";
+    $("#loginError").textContent = error;
+  }
+
+  async function access(target, auth = "") {
+    const token = ++ticket;
+    $("#loginError").textContent = "";
+    $("#login").disabled = $("#signup").disabled = true;
+    $("#login").textContent = auth ? "正在连接…" : "正在打开账本…";
+    try {
+      if (auth) {
+        const result = await cloud[auth]($("#email").value.trim(),$("#password").value);
+        if (token !== ticket) return;
+        $("#password").value = "";
+        if (!result.access_token) return showLogin("请查收邮箱，完成验证后再登录。");
+      }
+      const family = target === "family";
+      const account = family ? currentOwner() : null;
+      if (family && !account) return showLogin();
+      const read = () => family ? cloud.pullAllowance() : deviceBook();
+      let record = await read();
+      if (token !== ticket) return;
+      if (!record.book) {
+        const fresh = create(today());
+        try {
+          record = family ? await cloud.saveAllowance(fresh,record.version) : await deviceBook(fresh,null);
+        } catch (error) {
+          if (error.code !== "CONFLICT") throw error;
+          record = await read();
+        }
+      }
+      if (token !== ticket || (family && currentOwner() !== account)) return;
+      book = validate(record.book);
+      version = record.version;
+      owner = account;
+      mode = target;
+      week = monday(today());
+      filter = "all";
+      try {
+        if (family) localStorage.removeItem(localPref);
+        else localStorage.setItem(localPref,"1");
+      } catch {}
+      $("#gate").hidden = true;
+      $("#ledger").hidden = false;
+      $("#loginForm").reset();
+      render();
+    } catch (error) {
+      if (token !== ticket) return;
+      const message = /invalid login/i.test(error.message) ? "邮箱或密码不正确，请重新输入。" :
+        /email not confirmed/i.test(error.message) ? "请先在邮箱中确认注册。" : error.message;
+      showLogin(message);
+    }
+  }
+
+  $("#loginForm").onsubmit = e => {
+    e.preventDefault();
+    access("family", cloud.isSignedIn() ? "" : "signIn");
+  };
+  $("#signup").onclick = () => {
+    if ($("#loginForm").reportValidity()) access("family","signUp");
+  };
+  $("#logout").onclick = () => { cloud.signOut(); showLogin(); };
+  $("#useDevice").onclick = () => access("device");
+  $("#account").onclick = () => showLogin();
+  $("#refresh").onclick = async () => {
+    $("#refresh").disabled = true;
+    const token = ticket;
+    try {
+      const result = mode === "family" ? await cloud.pullAllowance() : await deviceBook();
+      if (token !== ticket) return;
+      if (!entry.open) {
+        book = validate(result.book);
+        version = result.version;
+        if (week < monday(book.start)) week = monday(today());
+        render();
+        tell("账本已更新");
+      }
+    } catch (error) {
+      if (error.code === "AUTH") showLogin(error.message);
+      else tell(error.message);
+    } finally { $("#refresh").disabled = false; }
+  };
+
+  function render() {
+    const stats = summary(book,week);
+    seenDay = today();
+    $("#period").textContent = periodName(week);
+    $(".total").setAttribute("aria-label",periodName(week)+"收支");
+    $("#left").textContent = format(stats.balance);
+    $(".large").classList.toggle("long",stats.balance >= 100000);
+    $("#total").textContent = currency(stats.total);
+    $("#spent").textContent = currency(stats.spent);
+    $(".breakdown").querySelectorAll("b").forEach(el=>el.classList.toggle("long",stats.total>=1000000));
+    $("#fill").style.width = (stats.balance*100/stats.total)+"%";
+    const family = mode === "family";
+    $("#syncLabel").textContent = family ? "家庭账本 · 已同步" : "本机账本 · 仅此浏览器";
+    $("#account").textContent = family ? "账号" : "家庭登录";
+    $("#photoNotice").textContent = family ? "照片将压缩后保存到家庭账号" : "照片和账单仅保存在当前浏览器";
+    document.querySelectorAll("[data-type]").forEach(el=>el.setAttribute("aria-pressed",el.dataset.type===filter));
+    const list = $("#rows");
+    list.replaceChildren();
+    const expenses = book.expenses.filter(item=>monday(item.day)===week)
+      .reverse().sort((a,b)=>b.day.localeCompare(a.day));
+    if (filter !== "in") {
+      for (const item of expenses) {
+        const row = document.createElement("div");
+        row.className = "record";
+        row.dataset.id = item.id;
+        row.innerHTML = `<button class="picture-button"></button><button class="details">
+          <span><b></b><small></small></span><strong>−${currency(item.amount)}</strong>${icon("arrow","line")}</button>`;
+        const thumbnail = row.querySelector(".picture-button");
+        if (!validPhoto(item.photo)) {
+          thumbnail.classList.add("no-photo");
+          thumbnail.textContent = "加照片";
+        } else {
+          thumbnail.setAttribute("aria-label", "查看大图，" + item.name);
+          displayPhoto(thumbnail,item.photo,item.name);
+        }
+        row.querySelector("b").textContent = item.name;
+        const label = item.day===seenDay ? "今天" : monthDay(item.day);
+        row.querySelector("small").textContent = label + (item.createdAt && today(new Date(item.createdAt))===item.day ? " "+getTime(item.createdAt) : "");
+        list.append(row);
+      }
+    }
+    if (filter !== "out") {
+      list.insertAdjacentHTML("beforeend",`<div class="record in"><span class="item-icon">${icon("income")}</span>
+        <span><b>每周零用钱</b><small>${monthDay(week)} 周一</small></span><strong>+${currency(stats.allowance)}</strong><span class="spacer"></span>
+      </div>`);
+      if (stats.opening) list.insertAdjacentHTML("beforeend",`<div class="carry">上周结余<b>${currency(stats.opening)}</b></div>`);
+    }
+    if (!expenses.length && filter!=="in") {
+      list.insertAdjacentHTML("beforeend",`<div class="empty"><img src="assets/ice-crown.svg" alt="">还没有支出，买了东西就拍照记下来吧</div>`);
+    }
+  }
+
+  function displayPhoto(container, photo, name) {
+    const image = new Image();
+    image.className = "photo";
+    image.alt = name;
+    image.src = photo;
+    container.replaceChildren(image);
+  }
+  function enlarge(photo,name) {
+    $("#pictureName").textContent = name || "商品照片";
+    displayPhoto($("#fullPhoto"),photo,name || "商品照片");
+    $("#picture").showModal();
+  }
+  $("#picture").onclose = () => $("#fullPhoto").replaceChildren();
+  function updatePhoto(photo) {
+    draft = validPhoto(photo) ? photo : null;
+    const preview = $("#photoDraft");
+    preview.classList.toggle("blank",!draft);
+    preview.setAttribute("aria-label",draft ? "放大查看商品照片" : "选一张商品照片");
+    $("#clearPhoto").hidden = !draft;
+    if (draft) displayPhoto(preview,draft,"商品照片");
+    else preview.innerHTML = icon("gallery","line");
+  }
+  function controls() {
+    $("#save").disabled = loading || saving;
+    $("#save").textContent = saving ? "正在保存…" : loading ? "处理照片中…" : editing ? "保存修改" : "记下这笔支出";
+    entry.querySelectorAll("input,button:not(#save)").forEach(el=>{el.disabled=saving;});
+  }
+
+  // 只保留重编码后的商品照片，限制大小并移除原片的 EXIF 和位置信息。
+  async function compress(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const scale = Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      for (const factor of [1,0.78,0.57,0.4]) {
+        canvas.width = Math.max(1,Math.round(img.naturalWidth*scale*factor));
+        canvas.height = Math.max(1,Math.round(img.naturalHeight*scale*factor));
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "white";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        const data = canvas.toDataURL("image/jpeg",0.78);
+        if (validPhoto(data) && data.length<=80000) return data;
+      }
+      throw Error("图片过大");
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function selectPhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = "";
+    const id = ++requestId;
+    $(".error").textContent = "";
+    loading = true;
+    controls();
+    try {
+      if (/svg/i.test(file.type)) throw Error();
+      const photo = await compress(file);
+      if (id===requestId && entry.open) updatePhoto(photo);
+    } catch {
+      if (id===requestId) $(".error").textContent="照片读取失败，请换一张 JPG 或 PNG 照片。";
+    } finally {
+      if (id===requestId) { loading=false; controls(); }
+    }
+  }
+  $("#cameraInput").onchange = $("#albumInput").onchange = selectPhoto;
+  $("#takePhoto").onclick = () => $("#cameraInput").click();
+  $("#pickPhoto").onclick = () => $("#albumInput").click();
+  $("#photoDraft").onclick = () => draft ? enlarge(draft,$("#item").value.trim()) : $("#albumInput").click();
+  $("#clearPhoto").onclick = () => {
+    requestId++;
+    loading=false;
+    updatePhoto(null);
+    controls();
+    $(".error").textContent="";
+    $("#remove").textContent="删除";
+  };
+  entry.onclose = () => {
+    if (entry.open) return;
+    requestId++;
+    draft = editing = null;
+    $("#photoDraft").replaceChildren();
+  };
+  entry.oncancel = event => {if(saving)event.preventDefault();};
+  function showForm(item=null) {
+    editing=item;
+    loading=saving=false;
+    controls();
+    $("#formTitle").textContent=item ? "修改这笔支出" : "记一笔支出";
+    $("#remove").hidden=!item;
+    $("#remove").textContent="删除";
+    $("#item").value=item?.name || "";
+    $("#price").value=item ? format(item.amount) : "";
+    $("#day").min=monday(book.start);
+    $("#day").max=today();
+    $("#day").value=item?.day || (week===monday(today()) ? today() : shift(week,6));
+    $(".error").textContent="";
+    updatePhoto(item?.photo);
+    entry.showModal();
+  }
+
+  async function persist(expenses,day,message) {
+    if (saving || loading) return;
+    const token = ticket;
+    try {
+      const next = validate({...book,expenses});
+      saving=true;
+      controls();
+      if (mode==="family" && owner!==currentOwner()) return showLogin("请重新登录家庭账号");
+      const result = mode==="family" ? await cloud.saveAllowance(next,version) : await deviceBook(next,version);
+      if (token!==ticket) return;
+      book=result.book;
+      version=result.version;
+      week=monday(day);
+      filter="all";
+      entry.close();
+      render();
+      tell(message+"，还剩 "+currency(summary(book,week).balance));
+    } catch (error) {
+      if (token!==ticket) return;
+      if (error.code==="AUTH") return showLogin(error.message);
+      $(".error").textContent=error.message;
+    } finally { saving=false; controls(); }
+  }
+  function warn(message, field) {
+    $(".error").textContent=message;
+    $(field).focus();
+  }
+  $("#purchase").onsubmit = event => {
+    event.preventDefault();
+    if (saving || loading) return;
+    const name=$("#item").value.trim();
+    const day=$("#day").value;
+    if (!name) return warn("请写下买了什么","#item");
+    if (!day || day<monday(book.start) || day>today()) return warn("请检查购买日期","#day");
+    const amount=parseAmount($("#price").value.trim().replace(/^\./,"0."));
+    if (!amount) return warn("请输入大于 0 的金额，最多两位小数","#price");
+    const available=summary(book,monday(day)).balance + (editing && monday(editing.day)===monday(day) ? editing.amount : 0);
+    if (amount>available) return warn("余额不足，这笔最多可记 "+currency(available),"#price");
+    const item={name,day,amount,photo:draft,id:editing?.id || crypto.randomUUID(),createdAt:editing?.createdAt || new Date().toISOString()};
+    const expenses=editing ? book.expenses.map(x=>x.id===item.id ? item : x) : [...book.expenses,item];
+    persist(expenses,day,editing ? "已修改" : "已记下");
+  };
+  $("#remove").onclick=()=>{
+    if (!editing || saving) return;
+    if ($("#remove").textContent==="删除") {
+      $("#remove").textContent="确认删除";
+      return;
+    }
+    persist(book.expenses.filter(x=>x.id!==editing.id),editing.day,"已删除");
+  };
+  $("#purchase").oninput=()=>{
+    $(".error").textContent="";
+    $("#remove").textContent="删除";
+  };
+  $("#add").onclick=()=>showForm();
+  $("#rows").onclick=event=>{
+    const row=event.target.closest("[data-id]");
+    if (!row) return;
+    const item=book.expenses.find(x=>x.id===row.dataset.id);
+    if (event.target.closest(".picture-button") && validPhoto(item.photo)) enlarge(item.photo,item.name);
+    else showForm(item);
+  };
+  $(".filters").onclick=e=>{
+    if (!e.target.dataset.type) return;
+    filter=e.target.dataset.type;
+    render();
+  };
+  $("#chooseWeek").onclick=()=>{
+    const choices=$("#choices");
+    choices.replaceChildren();
+    for(let day=monday(today());day>=monday(book.start);day=shift(day,-7)){
+      const button=document.createElement("button");
+      button.dataset.week=day;
+      button.setAttribute("aria-pressed",day===week);
+      const label = day===monday(today()) || day===shift(monday(today()),-7) ? periodName(day) : day.slice(0,4)+"年";
+      button.innerHTML=`<b>${label}</b><span>${monthDay(day)} – ${monthDay(shift(day,6))}</span>${day===week ? icon("check","line") : ""}`;
+      choices.append(button);
+    }
+    $("#weeks").showModal();
+  };
+  $("#choices").onclick=e=>{
+    const option=e.target.closest("[data-week]");
+    if (!option) return;
+    week=option.dataset.week;
+    filter="all";
+    $("#weeks").close();
+    render();
+  };
+  document.querySelectorAll("dialog").forEach(dialog=>{
+    dialog.querySelector("[data-close]").onclick=()=>dialog.close();
+    dialog.onclick=e=>{
+      if (e.target===dialog && !saving && e.clientY<dialog.getBoundingClientRect().top) dialog.close();
+    };
+  });
+  function checkDay(){
+    if (!book || entry.open || seenDay===today()) return;
+    if (week===monday(seenDay)) week=monday(today());
+    render();
+  }
+  setInterval(checkDay,30000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkDay();});
+  window.addEventListener("cloud-error",()=>{if(mode==="family" && owner!==currentOwner())showLogin("家庭账号已变更，请重新登录。");});
+  window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
+  if ("serviceWorker" in navigator && location.protocol==="https:") {
+    navigator.serviceWorker.register("service-worker.js").catch(()=>{});
+  }
+  showLogin();
+  if (cloud.isSignedIn()) access("family");
+  else {
+    try { if(localStorage.getItem(localPref)==="1") access("device"); } catch {}
+  }
+})();

@@ -16,6 +16,17 @@
 body { margin: 0; color: var(--ink); background: var(--wash); font-family: "Microsoft YaHei", "PingFang SC", sans-serif; letter-spacing: 0; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
+a.nav-item { text-decoration:none; }
+.wallet-link { display:flex; align-items:center; gap:5px; height:42px; padding:0 11px; color:#424f98; font-weight:700; background:linear-gradient(110deg,#e2f5ff,#f0ecff); border:1px solid #cadcfb; border-radius:12px; font-size:14px; text-decoration:none; white-space:nowrap; }
+@media (max-width:640px) { .wallet-link { height:36px; font-size:12px; padding:0 6px; gap:2px; } .wallet-link img { width:19px; } }
+@media (max-width:425px) {
+  .topbar .reward-strip { gap:4px; }
+  .topbar .reward-strip>div { padding:0 4px; min-width:0; height:36px; font-size:13px; gap:2px; }
+  .app-shell .topbar { padding-inline:9px; gap:5px; }
+  .topbar .avatar-button { width:36px; height:36px; }
+  .topbar h1#pageTitle { white-space:nowrap; max-width:clamp(58px,calc(100vw - 290px),135px); overflow:hidden; text-overflow:ellipsis; font-size:17px; }
+  .topbar .mobile-menu { padding:3px; }
+}
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 216px 1fr; }
 .sidebar { position: sticky; top: 0; height: 100vh; padding: 22px 14px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; z-index: 20; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 22px; }

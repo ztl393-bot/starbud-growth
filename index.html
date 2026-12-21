@@ -10,7 +10,7 @@
   <title>星芽成长台</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="app-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <div class="app-shell">
@@ -28,6 +28,7 @@
         <button class="mobile-menu" id="mobileMenu" aria-label="打开菜单">☰</button>
         <div><p class="eyebrow" id="dateLabel"></p><h1 id="pageTitle">今天</h1></div>
         <div class="reward-strip">
+          <a class="wallet-link" href="wallet.html" aria-label="我的零用钱"><img src="assets/ice-crown.svg" alt="" width="23" height="23">零用钱</a>
           <div title="连续完成天数"><span>🔥</span><b id="streakValue">0</b><small>天</small></div>
           <div title="可用星星"><span>⭐</span><b id="starValue">0</b></div>
           <button class="avatar-button" id="quickPet" title="看看小芽">🐰</button>
@@ -47,8 +48,8 @@
     </form>
   </dialog>
 
-  <script src="cloud-sync.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="cloud-sync.js?v=6"></script>
+  <script src="app.js?v=6"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js"));

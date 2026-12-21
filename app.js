@@ -95,6 +95,7 @@ function toast(message) {
 function buildNav() {
   const nav = document.getElementById("mainNav");
   nav.innerHTML = `<button class="nav-item" data-view="today"><span>🏠</span><b>今天</b></button>
+    <a class="nav-item" href="wallet.html" aria-label="我的零用钱" title="我的零用钱"><span><img src="assets/ice-crown.svg" width="26" height="26" alt=""></span><b>零用钱</b></a>
     <button class="nav-item" data-view="modules"><span>🧩</span><b>学习乐园</b></button>
     <button class="nav-item" data-view="growth"><span>🌳</span><b>成长档案</b></button>
     <button class="nav-item" data-view="habits"><span>✅</span><b>习惯养成</b></button>
@@ -344,8 +345,12 @@ async function cloudAuth(mode) {
 
 async function reconcileCloud() {
   const remote = await window.starbudCloud.pull();
-  if (remote?.data) { state = normalizeState(remote.data); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); updateHeader(); }
-  else await window.starbudCloud.push(state);
+  if (!remote) return window.starbudCloud.push(state);
+  // 在手机上先开通账本时，云端可能还没有成长档案。不要用空对象清掉本机学习记录。
+  if (!Object.keys(remote.data).length) return;
+  state = normalizeState(remote.data);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  updateHeader();
 }
 
 async function syncNow() {
