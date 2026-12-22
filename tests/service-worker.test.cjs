@@ -8,9 +8,15 @@ const scope = "https://family.example/project/";
 const url = file => new URL(file, scope).href;
 const expected = [
   "./", "./index.html", "./styles.css?v=4", "./cloud-sync.js?v=6", "./app.js?v=6",
-  "./manifest.webmanifest", "./app-icon.svg", "./wallet.html", "./wallet.css?v=6",
-  "./wallet.js?v=6", "./allowance-ledger.js?v=6", "./assets/ice-palace.webp", "./assets/ice-crown.svg"
+  "./manifest.webmanifest", "./app-icon.svg", "./wallet.html", "./wallet.css?v=7",
+  "./wallet.js?v=7", "./wallet-cover.js?v=7", "./allowance-ledger.js?v=6",
+  "./assets/ice-palace.webp", "./assets/ice-crown.svg"
 ].map(url);
+const aliases = [
+  ["./?v=6", "./"],
+  ["wallet.html?version=6", "wallet.html"],
+  ["wallet.html?version=7", "wallet.html"]
+];
 
 function worker() {
   const handlers = {}, stored = new Map(), calls = [];
@@ -49,14 +55,14 @@ function worker() {
     },
     caches: {
       async open(name) {
-        assert.equal(name, "starbud-v6");
+        assert.equal(name, "starbud-v7");
         return {
           addAll: mock.install,
           put: mock.put,
           async match(key) { return stored.get(key)?.clone(); }
         };
       },
-      async keys() { return ["starbud-v1", "starbud-v5", "starbud-v6", "starbud-vault", "notes-v5"]; },
+      async keys() { return ["starbud-v1", "starbud-v5", "starbud-v6", "starbud-v7", "starbud-vault", "notes-v5"]; },
       async delete(key) { calls.push("delete " + key); }
     },
     fetch(request) { calls.push(request.url); return mock.network(request); }
@@ -69,7 +75,7 @@ test("在项目子目录预缓存完整清单，仅清理旧版星芽缓存", as
   await sw.dispatch("install");
   assert.deepEqual([...sw.stored.keys()], expected);
   await sw.dispatch("activate");
-  assert.deepEqual(sw.calls, ["skipWaiting", "delete starbud-v1", "delete starbud-v5", "claim"]);
+  assert.deepEqual(sw.calls, ["skipWaiting", "delete starbud-v1", "delete starbud-v5", "delete starbud-v6", "claim"]);
 });
 
 test("预缓存失败时不提前接管", async () => {
@@ -85,18 +91,18 @@ test("所有静态文件离线时按原路径读取，强刷链接复用对应�
   for (const path of expected) {
     assert.equal(await (await sw.dispatch("fetch", path)).text(), "cached " + path);
   }
-  for (const [link, canonical] of [["./?v=6", "./"], ["wallet.html?version=6", "wallet.html"]]) {
+  for (const [link, canonical] of aliases) {
     assert.equal(await (await sw.dispatch("fetch", link)).text(), "cached " + url(canonical));
   }
-  sw.stored.delete(url("wallet.js?v=6"));
-  await assert.rejects(sw.dispatch("fetch", "wallet.js?v=6"), /offline/);
+  sw.stored.delete(url("wallet.js?v=7"));
+  await assert.rejects(sw.dispatch("fetch", "wallet.js?v=7"), /offline/);
 });
 
 test("联网优先，强刷使用原请求，成功后只更新标准路径", async () => {
   const sw = worker();
   await sw.dispatch("install");
   sw.network = async request => new Response("online " + request.url);
-  for (const [link, canonical] of [["./?v=6", "./"], ["wallet.html?version=6", "wallet.html"]]) {
+  for (const [link, canonical] of aliases) {
     const result = await sw.dispatch("fetch", link);
     assert.equal(await result.text(), "online " + url(link));
     assert.equal(await sw.stored.get(url(canonical)).text(), "online " + url(link));
@@ -105,12 +111,31 @@ test("联网优先，强刷使用原请求，成功后只更新标准路径", as
   assert.equal(sw.stored.size, expected.length);
 });
 
+test("账本片段不进入网络请求或缓存，离线使用同一份公开页面", async () => {
+  for (const link of ["wallet.html", "wallet.html?version=7"]) {
+    const sw = worker();
+    await sw.dispatch("install");
+    const privateLink = link + "#cover=sample";
+    sw.network = async request => new Response(request.url);
+    const response = await sw.dispatch("fetch", privateLink);
+    assert.equal(await response.text(), url(link));
+    assert.deepEqual([...sw.stored.keys()], expected);
+    assert.equal(await sw.stored.get(url("wallet.html")).clone().text(), url(link));
+    sw.network = async () => { throw Error("offline"); };
+    assert.equal(await (await sw.dispatch("fetch", privateLink)).text(), url(link));
+    assert.deepEqual(sw.calls, ["skipWaiting", url(link), url(link)]);
+  }
+});
+
 test("第三方、接口、其他目录、未知参数、认证、分段和非 GET 请求交回浏览器", async () => {
   const sw = worker();
   for (const [path, init] of [
     ["https://another.example/project/wallet.html"], ["https://example.supabase.co/auth/v1/token"],
     ["/wallet.html"], ["auth/v1/user"], ["rest/v1/family_state"], ["wallet.html?code=sample"],
     ["./?v=6&code=sample"], ["wallet.js?v=5"], ["wallet.html", { method: "POST" }],
+    ["wallet.html?version=7&code=sample#cover=sample"], ["wallet-cover.js?v=7#cover=sample"],
+    ["wallet.html#cover=sample", { headers: { Authorization: "Bearer sample" } }],
+    ["assets/private-cover.bin"], ["wallet.js?v=6"],
     ["wallet.html", { headers: { Authorization: "Bearer sample" } }],
     ["wallet.html", { headers: { apikey: "sample" } }],
     ["./", { headers: { Range: "bytes=1-5" } }]

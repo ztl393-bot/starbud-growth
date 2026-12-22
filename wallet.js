@@ -4,6 +4,7 @@
   const $ = selector => document.querySelector(selector);
   const {today, monday, shift, validate, create, parseAmount, summary, format} = window.AllowanceLedger;
   const cloud = window.starbudCloud;
+  const cover = window.walletCover;
   const entry = $("#entry");
   const currency = cents => "¥" + format(cents);
   const icon = (name, style = "") => `<svg aria-hidden="true" class="${style}"><use href="#${name}"/></svg>`;
@@ -59,6 +60,7 @@
 
   function showLogin(error = "") {
     ticket++;
+    cover?.hide();
     document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
     book = version = owner = mode = draft = editing = null;
     $("#ledger").hidden = true;
@@ -121,6 +123,7 @@
       $("#ledger").hidden = false;
       $("#loginForm").reset();
       render();
+      cover?.show(account, tell);
     } catch (error) {
       if (token !== ticket) return;
       const message = /invalid login/i.test(error.message) ? "邮箱或密码不正确，请重新输入。" :
@@ -164,7 +167,9 @@
     $("#period").textContent = periodName(week);
     $(".total").setAttribute("aria-label",periodName(week)+"收支");
     $("#left").textContent = format(stats.balance);
+    $(".large").classList.toggle("hundreds",stats.balance >= 10000);
     $(".large").classList.toggle("long",stats.balance >= 100000);
+    $(".large").classList.toggle("extended",stats.balance >= 1000000);
     $("#total").textContent = currency(stats.total);
     $("#spent").textContent = currency(stats.spent);
     $(".breakdown").querySelectorAll("b").forEach(el=>el.classList.toggle("long",stats.total>=1000000));
@@ -421,8 +426,9 @@
     navigator.serviceWorker.register("service-worker.js").catch(()=>{});
   }
   showLogin();
-  if (cloud.isSignedIn()) access("family");
-  else {
-    try { if(localStorage.getItem(localPref)==="1") access("device"); } catch {}
-  }
+  let preferDevice = false;
+  try { preferDevice = localStorage.getItem(localPref) === "1"; } catch {}
+  if (preferDevice) access("device");
+  else if (cloud.isSignedIn()) access("family");
+  else if (cover?.fromLink) access("device");
 })();

@@ -9,7 +9,7 @@
 <title>我的零用钱 · 星芽成长台</title>
 <link rel="icon" href="assets/ice-crown.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet.css?v=6">
+<link rel="stylesheet" href="wallet.css?v=7">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -75,6 +75,23 @@
   </header>
   <section class="total" aria-live="polite" aria-label="本周收支">
     <div class="banner">
+      <svg class="frost" viewBox="0 0 360 172" fill="none" aria-hidden="true" preserveAspectRatio="none">
+        <defs>
+          <path id="ray" d="M0 -8Q.9 -1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8Z" fill="#fff"/>
+          <g id="snow" stroke="#fff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+            <path id="branch" d="M0 0V-10M-3-7L0-4L3-7"/>
+            <use href="#branch" transform="rotate(60)"/><use href="#branch" transform="rotate(120)"/>
+            <use href="#branch" transform="rotate(180)"/><use href="#branch" transform="rotate(240)"/>
+            <use href="#branch" transform="rotate(300)"/>
+          </g>
+        </defs>
+        <use href="#snow" transform="translate(179 44) rotate(12) scale(.85)"/>
+        <use href="#snow" transform="translate(338 113) rotate(-17) scale(.95)"/>
+        <use href="#ray" transform="translate(158 21) scale(.68)"/><use href="#ray" transform="translate(326 24)"/>
+        <use href="#ray" transform="translate(191 106) scale(.87)"/><use href="#ray" transform="translate(17 146) scale(.66)"/>
+        <circle cx="168" cy="120" r="2" fill="#fff"/><circle cx="183" cy="83" r="1.9" fill="#fff"/>
+      </svg>
+      <img class="ice-girl" alt="" hidden>
       <div class="balance">
         <h2><svg class="line"><use href="#wallet"/></svg>剩余零用钱</h2>
         <div class="large"><span>¥</span><strong id="left">0.00</strong></div>
@@ -135,8 +152,9 @@
   <div id="fullPhoto"></div>
 </dialog>
 <div role="status" id="status"></div>
+<script src="wallet-cover.js?v=7"></script>
 <script src="cloud-sync.js?v=6"></script>
 <script src="allowance-ledger.js?v=6"></script>
-<script src="wallet.js?v=6"></script>
+<script src="wallet.js?v=7"></script>
 </body>
 </html>

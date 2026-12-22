@@ -22,6 +22,7 @@ h1 { font-size:clamp(21px,5.9vw,26px); gap:8px; letter-spacing:.4px; }
 #chooseWeek svg:last-child { width:14px; height:14px; stroke-width:2.6; }
 .total { overflow:hidden; border-radius:25px; background:white; border:1px solid #cfdef7; box-shadow:0 5px 12px #547fc117; }
 .banner { height:clamp(145px,39.4vw,178px); position:relative; isolation:isolate; }
+.frost { display:none; }
 .balance { height:100%; padding-left:6%; display:flex; flex-direction:column; align-items:start; justify-content:center; }
 .balance h2 { font-size:clamp(15px,4vw,17px); color:#315484; gap:6px; font-weight:600; }
 .balance h2 svg { width:19px; height:19px; }
@@ -245,4 +246,48 @@ button:disabled { opacity:.54; cursor:wait; }
   .sync-bar { margin:0; }
   .sync-bar button { height:30px; }
   .action { padding:4px 0 max(11px,env(safe-area-inset-bottom)); }
+}
+
+/* 私人插画仅在当前账本成功打开图片后显示，普通入口继续使用冰雪宫殿。 */
+.has-cover .total { overflow:visible; border-color:white; box-shadow:0 6px 18px #3a6cd115; }
+.has-cover .banner {
+  height:clamp(152px,43.5vw,210px);
+  border-radius:24px 24px 0 0;
+  background-image:linear-gradient(90deg, #e0f2fff5, #d4efffb8 29%, transparent 65%),url("assets/ice-palace.webp");
+}
+.has-cover .frost {
+  display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+  filter:drop-shadow(0 1px 3px #8cabff68);
+}
+.ice-girl {
+  position:absolute; bottom:0; right:0; width:auto; height:106%; max-width:52%;
+  object-fit:contain; object-position:bottom right; pointer-events:none;
+  filter:drop-shadow(1px 2px 6px #4463b226);
+}
+.has-cover .balance { position:relative; }
+.has-cover .large { font-size:min(11.9vw,54px); margin:9px 0 16px -1px; color:#122f67; }
+.has-cover .large.hundreds { font-size:min(9.8vw,45px); }
+.has-cover .large.long { font-size:min(8vw,37px); }
+.has-cover .large.extended { font-size:min(6.7vw,31px); }
+.has-cover .track { width:40%; background:#ffffffe3; }
+.has-cover #fill { background:linear-gradient(100deg,#43b9ef,#7770ef); }
+.has-cover .breakdown { border-radius:0 0 24px 24px; background:#fff; }
+.has-cover .bubble { color:#117c8d; background:#d8f6f7; }
+.has-cover .breakdown>div+div .bubble { color:#9e519e; background:#f6e5fc; }
+.has-cover .filters [aria-pressed=true] { background:linear-gradient(110deg,#3b86dc,#7562ce); }
+@media(max-height:810px) {
+  .has-cover .banner { height:clamp(143px,40.5vw,175px); }
+  .has-cover .breakdown { padding:11px 0; }
+}
+@media(max-height:745px) {
+  .has-cover .banner { height:clamp(128px,38vw,155px); }
+  .has-cover .large { margin:6px 0 12px -1px; }
+}
+@media(max-height:640px) {
+  .has-cover .banner { height:clamp(110px,35vw,130px); }
+  .has-cover .breakdown { padding:7px 0; }
+}
+@media(max-width:359px) {
+  .has-cover .large:not(.hundreds) { font-size:35px; }
+  .ice-girl { max-width:51%; }
 }
