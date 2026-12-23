@@ -62,7 +62,7 @@
           <input id="recoveryInput" type="password" placeholder="请输入保存的恢复码" autocomplete="off" spellcheck="false" required disabled>
         </div>
         <label id="passwordLabel" for="password">密码</label>
-        <input id="password" name="password" type="password" required minlength="8" maxlength="128" placeholder="请输入密码" autocomplete="current-password">
+        <input id="password" name="password" type="password" required minlength="5" placeholder="请输入密码（5 至 128 个字符）" autocomplete="current-password">
         <div class="auth-row">
           <label for="remember"><input id="remember" type="checkbox" checked>记住登录状态</label>
           <button type="button" id="recover">忘记密码</button>
@@ -175,8 +175,8 @@
 </dialog>
 <div role="status" id="status"></div>
 <script src="wallet-cover.js?v=7"></script>
-<script src="cloud-sync.js?v=8"></script>
+<script src="cloud-sync.js?v=9"></script>
 <script src="allowance-ledger.js?v=6"></script>
-<script src="wallet.js?v=8"></script>
+<script src="wallet.js?v=9"></script>
 </body>
 </html>

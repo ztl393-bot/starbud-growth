@@ -7,14 +7,16 @@ const source = fs.readFileSync(require.resolve("../service-worker.js"), "utf8");
 const scope = "https://family.example/project/";
 const url = file => new URL(file, scope).href;
 const expected = [
-  "./", "./index.html", "./styles.css?v=8", "./cloud-sync.js?v=8", "./app.js?v=8",
+  "./", "./index.html", "./styles.css?v=8", "./cloud-sync.js?v=9", "./app.js?v=9",
   "./manifest.webmanifest", "./app-icon.svg", "./wallet.html", "./wallet.css?v=8",
-  "./wallet.js?v=8", "./wallet-cover.js?v=7", "./allowance-ledger.js?v=6",
+  "./wallet.js?v=9", "./wallet-cover.js?v=7", "./allowance-ledger.js?v=6",
   "./assets/ice-palace.webp", "./assets/ice-crown.svg"
 ].map(url);
 const aliases = [
   ["./?v=6", "./"],
   ["./?v=8", "./"],
+  ["./?v=9", "./"],
+  ["wallet.html?version=9", "wallet.html"],
   ["wallet.html?version=8", "wallet.html"],
   ["wallet.html?version=6", "wallet.html"],
   ["wallet.html?version=7", "wallet.html"]
@@ -57,14 +59,14 @@ function worker() {
     },
     caches: {
       async open(name) {
-        assert.equal(name, "starbud-v8");
+        assert.equal(name, "starbud-v9");
         return {
           addAll: mock.install,
           put: mock.put,
           async match(key) { return stored.get(key)?.clone(); }
         };
       },
-      async keys() { return ["starbud-v1", "starbud-v5", "starbud-v6", "starbud-v7", "starbud-v8", "starbud-vault", "notes-v5"]; },
+      async keys() { return ["starbud-v1", "starbud-v5", "starbud-v6", "starbud-v7", "starbud-v8", "starbud-v9", "starbud-vault", "notes-v5"]; },
       async delete(key) { calls.push("delete " + key); }
     },
     fetch(request) { calls.push(request.url); return mock.network(request); }
@@ -77,7 +79,7 @@ test("在项目子目录预缓存完整清单，仅清理旧版星芽缓存", as
   await sw.dispatch("install");
   assert.deepEqual([...sw.stored.keys()], expected);
   await sw.dispatch("activate");
-  assert.deepEqual(sw.calls, ["skipWaiting", "delete starbud-v1", "delete starbud-v5", "delete starbud-v6", "delete starbud-v7", "claim"]);
+  assert.deepEqual(sw.calls, ["skipWaiting", "delete starbud-v1", "delete starbud-v5", "delete starbud-v6", "delete starbud-v7", "delete starbud-v8", "claim"]);
 });
 
 test("预缓存失败时不提前接管", async () => {
@@ -96,8 +98,8 @@ test("所有静态文件离线时按原路径读取，强刷链接复用对应�
   for (const [link, canonical] of aliases) {
     assert.equal(await (await sw.dispatch("fetch", link)).text(), "cached " + url(canonical));
   }
-  sw.stored.delete(url("wallet.js?v=8"));
-  await assert.rejects(sw.dispatch("fetch", "wallet.js?v=8"), /offline/);
+  sw.stored.delete(url("wallet.js?v=9"));
+  await assert.rejects(sw.dispatch("fetch", "wallet.js?v=9"), /offline/);
 });
 
 test("联网优先，强刷使用原请求，成功后只更新标准路径", async () => {
@@ -114,7 +116,7 @@ test("联网优先，强刷使用原请求，成功后只更新标准路径", as
 });
 
 test("账本片段不进入网络请求或缓存，离线使用同一份公开页面", async () => {
-  for (const link of ["wallet.html", "wallet.html?version=7", "wallet.html?version=8"]) {
+  for (const link of ["wallet.html", "wallet.html?version=7", "wallet.html?version=8", "wallet.html?version=9"]) {
     const sw = worker();
     await sw.dispatch("install");
     const privateLink = link + "#cover=sample";

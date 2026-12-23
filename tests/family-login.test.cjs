@@ -36,13 +36,16 @@ function client() {
       assert.equal(body.version,state.version);
       state.data=body.data;
       state.version=new Date((Date.parse(state.version) || 0)+1000).toISOString();
+      if (state.dropWriteResponse) {state.dropWriteResponse=false;throw Error("lost receipt");}
       return Response.json({updated_at:state.version});
     }
     assert.equal(options.method,"POST");
+    if(state.dropAuthResponse){state.dropAuthResponse=false;throw Error("lost receipt");}
     const user={id:"synthetic-id",username:body.username};
     return Response.json({access_token:"synthetic", user, recovery_code:path==="/v1/login" ? undefined : "one-time-code"});
   };
-  vm.runInNewContext(source,{window,fetch:request,localStorage,sessionStorage,CustomEvent:class {},structuredClone,clearTimeout});
+  vm.runInNewContext(source,{window,fetch:request,localStorage,sessionStorage,CustomEvent:class {},structuredClone,clearTimeout,
+    crypto:require("node:crypto").webcrypto,location:{origin:"https://ztl393-bot.github.io"},setTimeout:fn=>fn()});
   return {cloud:window.starbudCloud, localStorage,sessionStorage,calls,state};
 }
 
@@ -87,4 +90,26 @@ test("家庭会话失效后清除登录状态，不经旧邮箱服务续期",asy
   assert.equal(cloud.isSignedIn(),false);
   assert.equal(localStorage.getItem(sessionKey),null);
   assert.deepEqual(calls.map(c=>c.path),["/v1/login","/v1/family","/v1/logout"]);
+});
+
+test("手机注册回复中断时只重试一次，复用同一次请求标识且不持久化",async()=>{
+  const {cloud,state,calls,localStorage,sessionStorage}=client();
+  state.dropAuthResponse=true;
+  await cloud.signUp("小星星","12345");
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].options.body,calls[1].options.body);
+  assert.match(calls[0].options.headers["Content-Type"],/^text\/plain/);
+  const {attempt}=JSON.parse(calls[0].options.body);
+  assert.match(attempt,/^[a-f0-9]{64}$/);
+  assert.equal((localStorage.all()+sessionStorage.all()).includes(attempt),false);
+});
+
+test("手机写入已成功但未收到回复时，回读确认不重复写入",async()=>{
+  const {cloud,state,calls}=client();
+  await cloud.signIn("小星星","12345");
+  state.dropWriteResponse=true;
+  const {version}=await cloud.saveAllowance({expenses:[{amount:300}],rates:[]},null);
+  assert.equal(version,state.version);
+  assert.equal(calls.filter(r=>r.options.method==="PUT").length,1);
+  assert.equal(calls.at(-1).options.method,"GET");
 });

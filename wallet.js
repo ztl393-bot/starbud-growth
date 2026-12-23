@@ -93,8 +93,11 @@
     $("#recoveryField").hidden = $("#recoveryInput").disabled = !recovery;
     $("#passwordLabel").textContent = recovery ? "新密码" : "密码";
     $("#password").autocomplete = signup || recovery ? "new-password" : "current-password";
-    $("#password").minLength = email ? 6 : 8;
-    $("#password").placeholder = signup || recovery ? "请设置 8 至 128 位密码" : "请输入密码";
+    $("#password").minLength = email ? 6 : 5;
+    if (email) $("#password").maxLength = 128;
+    else $("#password").removeAttribute("maxlength");
+    $("#password").placeholder = email ? "请输入原邮箱密码" :
+      signup || recovery ? "请设置 5 至 128 个字符" : "请输入密码（5 至 128 个字符）";
     $("#password").value = $("#recoveryInput").value = "";
     setAccessBusy(false);
   }
@@ -132,6 +135,23 @@
     $("#loginError").textContent = error;
   }
 
+  function checkPassword() {
+    const field = $("#password");
+    const email = loginView === "email";
+    const length = email ? field.value.length : [...field.value].length;
+    if (length >= field.minLength && length <= 128) return true;
+    $("#loginError").textContent = length > 128 ? "密码不能超过 128 个字符。" :
+      email ? "原邮箱密码至少需要 6 个字符。" : "密码至少需要 5 个字符，请再输入 " + (5 - length) + " 个。";
+    field.focus();
+    return false;
+  }
+  $("#password").addEventListener("invalid", event => {
+    if (event.target.validity.tooShort) {
+      event.preventDefault();
+      checkPassword();
+    }
+  });
+
   async function authenticate() {
     const username = $("#username").value.trim();
     const remember = $("#remember").checked;
@@ -144,6 +164,7 @@
       $("#loginError").textContent = "请输入家庭恢复码。";
       return $("#recoveryInput").focus();
     }
+    if (!checkPassword()) return;
     const token = ++ticket;
     $("#loginError").textContent = "";
     setAccessBusy(true);
@@ -167,6 +188,7 @@
       $("#loginError").textContent = /invalid login/i.test(error.message) ? "账号或密码不正确，请重新输入。" :
         /email not confirmed/i.test(error.message) ? "请先在邮箱中确认注册。" :
         error instanceof TypeError ? "暂时无法连接家庭服务，请稍后再试。" : error.message;
+      if (loginView!=="email") cloud.offerDirect($("#loginError"),error);
     }
   }
 
@@ -211,6 +233,7 @@
     } catch (error) {
       if (token !== ticket) return;
       showLogin(error.message);
+      if (target==="family" && cloud.session?.provider==="family") cloud.offerDirect($("#loginError"),error);
     }
   }
 

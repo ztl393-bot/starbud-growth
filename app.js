@@ -350,7 +350,7 @@ function cloudPanel(mode = "signin") {
       ${recover ? `<label>家庭恢复码<input id="cloudRecoveryInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴保存的恢复码" required></label>` : ""}
       <label>${recover ? "新密码" : "密码"}
         <input id="cloudPassword" type="password" autocomplete="${createPassword ? "new-password" : "current-password"}" required
-          minlength="${legacy ? 6 : 8}" placeholder="${createPassword ? "8–128 个字符" : "请输入密码"}"></label>
+          minlength="${legacy ? 6 : 5}" placeholder="${legacy ? "请输入原邮箱密码" : createPassword ? "请设置 5 至 128 个字符" : "请输入密码（5 至 128 个字符）"}"></label>
       ${legacy ? `<details class="legacy-setup"><summary>原云端设置</summary>
         <label>Supabase 项目地址<input id="cloudUrl" type="url" value="${escapeHtml(cloud?.config?.url || "")}"></label>
         <label>公开密钥（anon key）<textarea id="cloudKey">${escapeHtml(cloud?.config?.anonKey || "")}</textarea></label>
@@ -439,6 +439,22 @@ document.addEventListener("submit", event => {
   cloudAuth(event.target);
 });
 
+function checkCloudPassword(field) {
+  const legacy = field.form.dataset.mode === "legacy";
+  const length = legacy ? field.value.length : [...field.value].length;
+  if (length >= field.minLength && (legacy || length <= 128)) return true;
+  field.form.querySelector("#cloudError").textContent = legacy ? "原邮箱密码至少需要 6 个字符。" :
+    length < 5 ? "密码至少需要 5 个字符，请再输入 " + (5 - length) + " 个。" : "密码不能超过 128 个字符。";
+  field.focus();
+  return false;
+}
+document.addEventListener("invalid", event => {
+  if (event.target.id === "cloudPassword" && event.target.validity.tooShort) {
+    event.preventDefault();
+    checkCloudPassword(event.target);
+  }
+}, true);
+
 async function cloudAuth(form) {
   if (authBusy) return;
   const cloud = window.starbudCloud;
@@ -456,10 +472,7 @@ async function cloudAuth(form) {
     error.textContent = "用户名请用 3–24 位汉字、字母、数字、下划线或短横线。";
     return;
   }
-  if (!legacy && ([...secret.value].length < 8 || [...secret.value].length > 128)) {
-    error.textContent = "密码长度应为 8–128 个字符。";
-    return;
-  }
+  if (!checkCloudPassword(secret)) return;
   if (legacy && form.querySelector(".legacy-setup").open) {
     const url = form.querySelector("#cloudUrl").value.trim();
     const key = form.querySelector("#cloudKey").value.trim();
@@ -490,7 +503,10 @@ async function cloudAuth(form) {
     }
   } catch (err) {
     const message = /invalid login/i.test(err.message) ? "邮箱或密码不正确，请重新输入。" : err.message;
-    if (error.isConnected) error.textContent = message;
+    if (error.isConnected) {
+      error.textContent = message;
+      if (!legacy) cloud.offerDirect(error,err);
+    }
     else toast(message);
   } finally {
     authBusy = false;

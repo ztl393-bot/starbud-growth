@@ -1,8 +1,8 @@
-const CACHE_NAME = "starbud-v8";
+const CACHE_NAME = "starbud-v9";
 const APP_FILES = [
-  "./", "./index.html", "./styles.css?v=8", "./cloud-sync.js?v=8", "./app.js?v=8",
+  "./", "./index.html", "./styles.css?v=8", "./cloud-sync.js?v=9", "./app.js?v=9",
   "./manifest.webmanifest", "./app-icon.svg", "./wallet.html", "./wallet.css?v=8",
-  "./wallet.js?v=8", "./wallet-cover.js?v=7", "./allowance-ledger.js?v=6",
+  "./wallet.js?v=9", "./wallet-cover.js?v=7", "./allowance-ledger.js?v=6",
   "./assets/ice-palace.webp", "./assets/ice-crown.svg"
 ];
 
@@ -13,9 +13,11 @@ const cacheKeys = new Map(files.map(url => [url, url]));
 const wallet = absolute("./wallet.html");
 cacheKeys.set(absolute("./?v=6"), absolute("./"));
 cacheKeys.set(absolute("./?v=8"), absolute("./"));
+cacheKeys.set(absolute("./?v=9"), absolute("./"));
 cacheKeys.set(absolute("./wallet.html?version=6"), wallet);
 cacheKeys.set(absolute("./wallet.html?version=7"), wallet);
 cacheKeys.set(absolute("./wallet.html?version=8"), wallet);
+cacheKeys.set(absolute("./wallet.html?version=9"), wallet);
 
 self.addEventListener("install", event => {
   const requests = files.map(url => new Request(url, {
