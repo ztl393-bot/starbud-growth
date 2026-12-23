@@ -9,7 +9,7 @@
 <title>我的零用钱 · 星芽成长台</title>
 <link rel="icon" href="assets/ice-crown.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="wallet.css?v=7">
+<link rel="stylesheet" href="wallet.css?v=8">
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -52,21 +52,43 @@
   <section id="gate">
     <div class="intro"><img src="assets/ice-crown.svg" width="46" height="46" alt=""><h1>我的零用钱</h1><p>每周 30 元，攒下小心愿</p></div>
     <form id="loginForm" method="post">
-      <h2 id="accessTitle">家庭账号登录</h2>
-      <p id="accessHint">用成长台账号登录，同步账单和照片。</p>
-      <div id="credentials" hidden>
-        <label for="email">家庭邮箱</label>
-        <input id="email" name="email" type="email" placeholder="请输入邮箱" autocomplete="username" required>
-        <label for="password">密码</label>
-        <input id="password" name="password" type="password" required minlength="6" placeholder="至少 6 位" autocomplete="current-password">
-      </div>
+      <h2 id="accessTitle">家庭登录</h2>
+      <p id="accessHint">家人登录同一账号，共享账单和商品照片。</p>
+      <fieldset id="credentials" hidden disabled>
+        <label id="usernameLabel" for="username">用户名</label>
+        <input id="username" name="username" type="text" placeholder="请输入家庭用户名" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <div id="recoveryField" hidden>
+          <label for="recoveryInput">家庭恢复码</label>
+          <input id="recoveryInput" type="password" placeholder="请输入保存的恢复码" autocomplete="off" spellcheck="false" required disabled>
+        </div>
+        <label id="passwordLabel" for="password">密码</label>
+        <input id="password" name="password" type="password" required minlength="8" maxlength="128" placeholder="请输入密码" autocomplete="current-password">
+        <div class="auth-row">
+          <label for="remember"><input id="remember" type="checkbox" checked>记住登录状态</label>
+          <button type="button" id="recover">忘记密码</button>
+        </div>
+      </fieldset>
       <p role="alert" id="loginError"></p>
       <button id="login" class="primary" type="submit" disabled>正在打开账本…</button>
-      <button type="button" id="signup" hidden>首次注册</button>
+      <div id="loginOptions" hidden>
+        <button type="button" id="signup">首次注册</button>
+        <button type="button" id="legacyLogin">原邮箱登录</button>
+      </div>
+      <button type="button" id="returnLogin" hidden>返回用户名登录</button>
       <button type="button" id="logout" hidden>退出家庭账号</button>
     </form>
-    <button type="button" id="useDevice">使用本机账本<svg class="line"><use href="#arrow"/></svg></button>
-    <p class="note">仅保存在当前浏览器，与家庭账本分开。</p>
+    <section id="recoveryPanel" aria-labelledby="recoveryTitle" hidden>
+      <h2 id="recoveryTitle" tabindex="-1">请保存家庭恢复码</h2>
+      <p id="recoveryHint"></p>
+      <code id="recoveryCode"></code>
+      <button type="button" id="copyRecovery">复制恢复码</button>
+      <p role="status" id="copyStatus"></p>
+      <button type="button" id="savedCode" class="primary">我已保存，进入账本</button>
+    </section>
+    <div id="deviceAccess">
+      <button type="button" id="useDevice">使用本机账本<svg class="line"><use href="#arrow"/></svg></button>
+      <p class="note">本机账目只保存在当前浏览器，不会自动上传。</p>
+    </div>
   </section>
   <div id="ledger" hidden>
   <header>
@@ -153,8 +175,8 @@
 </dialog>
 <div role="status" id="status"></div>
 <script src="wallet-cover.js?v=7"></script>
-<script src="cloud-sync.js?v=6"></script>
+<script src="cloud-sync.js?v=8"></script>
 <script src="allowance-ledger.js?v=6"></script>
-<script src="wallet.js?v=7"></script>
+<script src="wallet.js?v=8"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@
   <title>星芽成长台</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="app-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <div class="app-shell">
@@ -48,8 +48,17 @@
     </form>
   </dialog>
 
-  <script src="cloud-sync.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <dialog id="cloudRecoveryDialog" aria-labelledby="cloudRecoveryTitle">
+    <h2 id="cloudRecoveryTitle">保存家庭恢复码</h2>
+    <p>忘记密码时，凭用户名和恢复码就能设置新密码。请妥善保管，别发给其他人。</p>
+    <code id="cloudRecoveryCode" tabindex="0"></code>
+    <p id="cloudCopyStatus" role="status">恢复码只显示这一次，重设密码后旧码失效。</p>
+    <button type="button" id="cloudRecoveryCopy" class="secondary">复制恢复码</button>
+    <button type="button" id="cloudRecoverySaved" class="primary">我已保存，继续</button>
+  </dialog>
+
+  <script src="cloud-sync.js?v=8"></script>
+  <script src="app.js?v=8"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js"));

@@ -106,6 +106,61 @@ input, select, textarea { width: 100%; border: 1px solid #bdcad5; border-radius:
 textarea { min-height: 90px; resize: vertical; }
 .span-2 { grid-column: 1 / -1; }
 .settings-actions { margin-top: 18px; display: flex; gap: 10px; }
+#parentPane .settings-actions { flex-wrap: wrap; }
+.family-panel {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid #cce5f1;
+  border-radius: 12px;
+  background: #f4faff;
+  overflow-wrap: anywhere;
+}
+.family-panel h3, #cloudRecoveryDialog h2 { margin: 0; color: var(--ink); }
+.family-panel p, #cloudRecoveryDialog p { color: var(--muted); line-height: 1.65; font-size: 14px; margin: 8px 0 16px; }
+#cloudForm { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 440px; gap: 12px; }
+#cloudForm label { color: var(--ink); font-size: 14px; }
+#cloudForm input, #cloudForm textarea { min-width: 0; font-size: 16px; }
+#cloudForm input:not([type=checkbox]) { min-height: 44px; }
+.family-options { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.family-options label { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+#cloudRemember { width: 18px; height: 18px; accent-color: var(--blue-deep); margin: 0; }
+.family-options .text-link, .legacy-setup summary {
+  border: none;
+  padding: 10px 0;
+  background: transparent;
+  font-weight: 600;
+  font-size: 14px;
+  color: #1c6a8b;
+  cursor: pointer;
+}
+#cloudError { color: #ac3636; font-size: 14px; }
+#cloudError:empty { display: none; }
+#cloudSubmit, #cloudRecoveryDialog button { min-height: 46px; width: 100%; }
+#cloudForm button:disabled { opacity: .7; cursor: wait; }
+.legacy-setup { min-width: 0; }
+.legacy-setup label + label { margin-top: 10px; }
+#cloudRecoveryDialog { width: min(418px, calc(100vw - 28px)); padding: 22px; border-radius: 14px; }
+#cloudRecoveryDialog h2 { font-size: 20px; }
+#cloudRecoveryDialog button + button { margin-top: 10px; }
+#cloudRecoveryCode {
+  display: block;
+  padding: 14px;
+  border: 1px dashed #9ac6db;
+  background: #f4faff;
+  color: #19546e;
+  border-radius: 8px;
+  font: 600 17px/1.6 monospace;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+@media (max-width: 640px) {
+  .parent-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+  .parent-tab { padding-inline: 0; font-size: 14px; }
+  .family-panel { padding: 14px; margin-inline: -6px; }
+  #cloudForm { gap: 9px; }
+  .family-panel .settings-actions button { flex: 1; padding-inline: 10px; }
+}
 .pet-panel { padding: 26px; display: grid; grid-template-columns: 240px 1fr; gap: 28px; align-items: center; }
 .pet-figure { aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: 110px; background: #f6f1ff; border: 1px solid #ded2f4; }
 .meter { display: grid; grid-template-columns: 74px 1fr 34px; gap: 10px; align-items: center; margin: 14px 0; }

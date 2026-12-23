@@ -58,6 +58,64 @@
     });
   }
 
+  let loginView = "login", recoveryOwner = null;
+
+  function clearRecovery() {
+    recoveryOwner = null;
+    $("#recoveryCode").textContent = $("#copyStatus").textContent = "";
+    $("#recoveryPanel").hidden = true;
+    $("#loginForm").hidden = $("#deviceAccess").hidden = false;
+  }
+
+  function changeLoginView(view) {
+    if ((view === "email") !== (loginView === "email")) $("#username").value = "";
+    loginView = view;
+    const signed = view === "signed", email = view === "email";
+    const recovery = view === "recover", signup = view === "signup";
+    const [title,hint,action] = {
+      login: ["家庭登录","家人登录同一账号，共享账单和商品照片。","登录家庭账本"],
+      signup: ["注册家庭账号","用户名限 3 至 24 个汉字、字母、数字、下划线或短横线。注册后请保存家庭恢复码。","注册家庭账号"],
+      recover: ["重设密码","输入注册时保存的家庭恢复码。重设后请保存新的恢复码。","重设密码"],
+      email: ["原邮箱登录","仅连接原邮箱服务。新用户名账号与旧账本分开保存。","登录家庭账本"],
+      signed: ["家庭账本",signed ? cloud.userEmail() : "","打开家庭账本"]
+    }[view];
+    $("#accessTitle").textContent = title;
+    $("#accessHint").textContent = hint;
+    $("#loginError").textContent = "";
+    $("#login").textContent = action;
+    $("#loginOptions").hidden = $("#recover").hidden = view !== "login";
+    $("#returnLogin").hidden = signed || view === "login";
+    $("#logout").hidden = !signed;
+    $("#credentials").hidden = signed;
+    $("#usernameLabel").textContent = email ? "家庭邮箱" : "用户名";
+    $("#username").type = email ? "email" : "text";
+    $("#username").placeholder = email ? "请输入原家庭邮箱" : "请输入家庭用户名";
+    $("#recoveryField").hidden = $("#recoveryInput").disabled = !recovery;
+    $("#passwordLabel").textContent = recovery ? "新密码" : "密码";
+    $("#password").autocomplete = signup || recovery ? "new-password" : "current-password";
+    $("#password").minLength = email ? 6 : 8;
+    $("#password").placeholder = signup || recovery ? "请设置 8 至 128 位密码" : "请输入密码";
+    $("#password").value = $("#recoveryInput").value = "";
+    setAccessBusy(false);
+  }
+
+  function setAccessBusy(busy) {
+    $("#credentials").disabled = busy || loginView === "signed";
+    $("#gate").querySelectorAll("button").forEach(button => {button.disabled = busy;});
+  }
+
+  function showRecovery(code) {
+    recoveryOwner = currentOwner();
+    $("#loginForm").reset();
+    $("#loginForm").hidden = $("#deviceAccess").hidden = true;
+    $("#recoveryHint").textContent = (loginView === "recover" ? "旧恢复码已失效。" : "") +
+      "此码只显示一次，可用于重设密码。请单独妥善保管，不要发给他人。";
+    $("#recoveryCode").textContent = code;
+    $("#recoveryPanel").hidden = false;
+    setAccessBusy(false);
+    $("#recoveryTitle").focus();
+  }
+
   function showLogin(error = "") {
     ticket++;
     cover?.hide();
@@ -69,30 +127,55 @@
     $("#fullPhoto").replaceChildren();
     $("#purchase").reset();
     $("#gate").hidden = false;
-    $("#password").value = "";
-    const signed = cloud.isSignedIn();
-    $("#accessTitle").textContent = signed ? "家庭账本" : "家庭账号登录";
-    $("#accessHint").textContent = signed ? cloud.userEmail() : "用成长台账号登录，同步账单和照片。";
-    $("#credentials").hidden = $("#signup").hidden = signed;
-    $("#credentials").querySelectorAll("input").forEach(el => {el.disabled = signed;});
-    $("#logout").hidden = !signed;
-    $("#login").disabled = $("#signup").disabled = false;
-    $("#login").textContent = signed ? "打开家庭账本" : "登录家庭账本";
+    clearRecovery();
+    changeLoginView(cloud.isSignedIn() ? "signed" : "login");
     $("#loginError").textContent = error;
   }
 
-  async function access(target, auth = "") {
+  async function authenticate() {
+    const username = $("#username").value.trim();
+    const remember = $("#remember").checked;
+    const recovering = loginView === "recover";
+    if (loginView !== "email" && !/^[\p{Script=Han}A-Za-z0-9_-]{3,24}$/u.test(username)) {
+      $("#loginError").textContent = "请输入 3 至 24 个汉字、字母、数字、下划线或短横线。";
+      return $("#username").focus();
+    }
+    if (recovering && !$("#recoveryInput").value.trim()) {
+      $("#loginError").textContent = "请输入家庭恢复码。";
+      return $("#recoveryInput").focus();
+    }
     const token = ++ticket;
     $("#loginError").textContent = "";
-    $("#login").disabled = $("#signup").disabled = true;
-    $("#login").textContent = auth ? "正在连接…" : "正在打开账本…";
+    setAccessBusy(true);
+    $("#login").textContent = "正在连接…";
     try {
-      if (auth) {
-        const result = await cloud[auth]($("#email").value.trim(),$("#password").value);
-        if (token !== ticket) return;
-        $("#password").value = "";
-        if (!result.access_token) return showLogin("请查收邮箱，完成验证后再登录。");
-      }
+      const request = recovering
+        ? cloud.recover(username,$("#recoveryInput").value.trim(),$("#password").value,remember)
+        : loginView === "signup"
+          ? cloud.signUp(username,$("#password").value,remember)
+          : cloud.signIn(username,$("#password").value,remember);
+      $("#password").value = $("#recoveryInput").value = "";
+      const result = await request;
+      if (token !== ticket) return;
+      if (!result?.access_token || !currentOwner()) throw Error("未能登录家庭账号，请稍后重试。");
+      if (result.recovery_code) return showRecovery(result.recovery_code);
+      if (recovering || loginView === "signup") return showLogin("未收到恢复码，请检查家庭服务。");
+      access("family");
+    } catch (error) {
+      if (token !== ticket) return;
+      changeLoginView(cloud.isSignedIn() ? "signed" : loginView);
+      $("#loginError").textContent = /invalid login/i.test(error.message) ? "账号或密码不正确，请重新输入。" :
+        /email not confirmed/i.test(error.message) ? "请先在邮箱中确认注册。" :
+        error instanceof TypeError ? "暂时无法连接家庭服务，请稍后再试。" : error.message;
+    }
+  }
+
+  async function access(target) {
+    const token = ++ticket;
+    $("#loginError").textContent = "";
+    setAccessBusy(true);
+    $("#login").textContent = "正在打开账本…";
+    try {
       const family = target === "family";
       const account = family ? currentOwner() : null;
       if (family && !account) return showLogin();
@@ -108,7 +191,8 @@
           record = await read();
         }
       }
-      if (token !== ticket || (family && currentOwner() !== account)) return;
+      if (token !== ticket) return;
+      if (family && currentOwner() !== account) return showLogin("家庭账号已变更，请重新登录。");
       book = validate(record.book);
       version = record.version;
       owner = account;
@@ -126,18 +210,34 @@
       cover?.show(account, tell);
     } catch (error) {
       if (token !== ticket) return;
-      const message = /invalid login/i.test(error.message) ? "邮箱或密码不正确，请重新输入。" :
-        /email not confirmed/i.test(error.message) ? "请先在邮箱中确认注册。" : error.message;
-      showLogin(message);
+      showLogin(error.message);
     }
   }
 
   $("#loginForm").onsubmit = e => {
     e.preventDefault();
-    access("family", cloud.isSignedIn() ? "" : "signIn");
+    if ($("#login").disabled) return;
+    if (loginView === "signed") access("family");
+    else authenticate();
   };
-  $("#signup").onclick = () => {
-    if ($("#loginForm").reportValidity()) access("family","signUp");
+  $("#signup").onclick = () => changeLoginView("signup");
+  $("#recover").onclick = () => changeLoginView("recover");
+  $("#legacyLogin").onclick = () => changeLoginView("email");
+  $("#returnLogin").onclick = () => changeLoginView("login");
+  $("#copyRecovery").onclick = async () => {
+    const token = ticket;
+    try {
+      await navigator.clipboard.writeText($("#recoveryCode").textContent);
+      if (token === ticket) $("#copyStatus").textContent = "已复制，请妥善保存。";
+    } catch {
+      if (token === ticket) $("#copyStatus").textContent = "请长按上方恢复码，手动复制。";
+    }
+  };
+  $("#savedCode").onclick = () => {
+    if (!recoveryOwner || recoveryOwner !== currentOwner()) return showLogin("账号已变更，请重新登录。");
+    clearRecovery();
+    changeLoginView("signed");
+    access("family");
   };
   $("#logout").onclick = () => { cloud.signOut(); showLogin(); };
   $("#useDevice").onclick = () => access("device");
@@ -420,7 +520,10 @@
   }
   setInterval(checkDay,30000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkDay();});
-  window.addEventListener("cloud-error",()=>{if(mode==="family" && owner!==currentOwner())showLogin("家庭账号已变更，请重新登录。");});
+  window.addEventListener("cloud-error",()=>{
+    if ((mode === "family" && owner !== currentOwner()) || (recoveryOwner && recoveryOwner !== currentOwner()) ||
+        (loginView === "signed" && !mode && !cloud.isSignedIn())) showLogin("家庭账号已变更，请重新登录。");
+  });
   window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
   if ("serviceWorker" in navigator && location.protocol==="https:") {
     navigator.serviceWorker.register("service-worker.js").catch(()=>{});

@@ -1,10 +1,19 @@
 const STARBUD_DEFAULT_CLOUD = { url: "https://bhejmpgnetzkryezyftp.supabase.co", anonKey: "sb_publishable_c3mQaQrjaVcdEUTWwdsQLA_TylYoAHv" };
+const FAMILY_API = "https://starbud-family-sync.ztl393.chatgpt.site/v1/";
 class StarbudCloudSync {
   constructor() {
     this.storageKey = "starbud-cloud-config-v1";
     this.sessionKey = "starbud-cloud-session-v1";
     this.config = this.read(this.storageKey) || STARBUD_DEFAULT_CLOUD;
+    this.tabOnly = false;
     this.session = this.read(this.sessionKey);
+    try {
+      const tab = JSON.parse(sessionStorage.getItem(this.sessionKey));
+      if (tab?.access_token && tab.user?.id) {
+        this.session = tab;
+        this.tabOnly = true;
+      }
+    } catch {}
     this.generation = 0;
     this.writes = Promise.resolve();
     this.pushTimer = null;
@@ -12,6 +21,7 @@ class StarbudCloudSync {
 
     // 其他标签页切换家庭时，当前页面不能把旧家庭的记录写入新账号。
     window.addEventListener("storage", event => {
+      if (this.tabOnly) return;
       if (event.key !== this.sessionKey && event.key !== this.storageKey && event.key !== null) return;
       const next = this.read(this.sessionKey);
       if (event.key === this.sessionKey && next?.user?.id && next.user.id === this.session?.user?.id) {
@@ -27,7 +37,7 @@ class StarbudCloudSync {
   }
   isConfigured() { return Boolean(this.config.url && this.config.anonKey); }
   isSignedIn() { return Boolean(this.session?.access_token && this.session?.user?.id); }
-  userEmail() { return this.session?.user?.email || ""; }
+  userEmail() { return this.session?.user?.username || this.session?.user?.email || ""; }
   notify(detail) { window.dispatchEvent(new CustomEvent("cloud-error", {detail})); }
   invalidate() {
     clearTimeout(this.pushTimer);
@@ -36,8 +46,35 @@ class StarbudCloudSync {
     this.refreshing = null;
   }
   signOut() {
+    const current = this.session;
     this.invalidate();
-    localStorage.removeItem(this.sessionKey);
+    if (current?.provider === "family") {
+      this.send(FAMILY_API + "logout", {
+        method:"POST", credentials:"omit", redirect:"error", referrerPolicy:"no-referrer",
+        keepalive:true, headers:{Authorization:"Bearer " + current.access_token}
+      }).catch(() => {});
+    }
+    try { sessionStorage.removeItem(this.sessionKey); } catch {}
+    if (!this.tabOnly && (!current || this.read(this.sessionKey)?.access_token === current.access_token)) {
+      localStorage.removeItem(this.sessionKey);
+    }
+    this.tabOnly = false;
+  }
+  rememberSession(session, remember) {
+    this.invalidate();
+    this.tabOnly = !remember;
+    this.session = session;
+    try {
+      if (remember) {
+        localStorage.setItem(this.sessionKey,JSON.stringify(session));
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(this.sessionKey);
+      } else {
+        localStorage.removeItem(this.sessionKey);
+        sessionStorage.setItem(this.sessionKey,JSON.stringify(session));
+      }
+    } catch {
+      this.notify("浏览器不允许保存登录状态，关闭页面后需要重新登录。");
+    }
   }
   configure(url, anonKey) {
     const config = {url:url.trim().replace(/\/$/, ""), anonKey:anonKey.trim()};
@@ -65,7 +102,7 @@ class StarbudCloudSync {
       throw new Error("无法连接云端，请检查网络后重试");
     }
   }
-  async auth(path, email, password) {
+  async auth(path, email, password, remember = true) {
     if (!this.isConfigured()) throw new Error("请先填写 Supabase 项目地址和公开密钥");
     const generation = this.generation;
     const response = await this.send(this.config.url + "/auth/v1/" + path, {
@@ -75,14 +112,64 @@ class StarbudCloudSync {
     if (generation !== this.generation) throw this.authError();
     if (!response.ok) throw new Error(data.msg || data.error_description || data.message || "登录失败");
     if (data.access_token && data.user?.id) {
-      this.invalidate();
-      localStorage.setItem(this.sessionKey, JSON.stringify(data));
-      this.session = data;
+      this.rememberSession(data, remember);
     }
     return data;
   }
-  signUp(email,password) { return this.auth("signup",email,password); }
-  signIn(email,password) { return this.auth("token?grant_type=password",email,password); }
+  signUp(username,password,remember=true) {
+    return this.familyAuth("register",{username,password},remember);
+  }
+  signIn(identifier,password,remember=true) {
+    if (identifier.includes("@")) return this.auth("token?grant_type=password",identifier,password,remember);
+    return this.familyAuth("login",{username:identifier,password},remember);
+  }
+  recover(username,recovery_code,password,remember=true) {
+    return this.familyAuth("recover",{username,recovery_code,password},remember);
+  }
+  async familyAuth(action,body,remember) {
+    const generation = this.generation;
+    const response = await this.send(FAMILY_API + action, {
+      method:"POST",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => null);
+    if (generation !== this.generation) throw this.authError();
+    if (!response.ok) throw new Error(data?.message || "家庭账号服务暂时不可用，请稍后重试");
+    if (!data?.access_token || !data.user?.id || !data.user.username ||
+        (action !== "login" && !data.recovery_code)) throw new Error("家庭登录响应不完整，请稍后重试");
+    // 恢复码仅返回给本次确认界面。不得写入会话存储、账号档案或账本。
+    const session = {provider:"family", user:data.user, access_token:data.access_token, expires_at:data.expires_at};
+    this.rememberSession(session,remember);
+    try { localStorage.removeItem("starbud-wallet-local-preferred-v1"); } catch {}
+    return data;
+  }
+  async familyRequest(generation, body) {
+    this.check(generation);
+    const options = {
+      method:body ? "PUT" : "GET", credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",
+      headers:{Authorization:"Bearer " + this.session.access_token}
+    };
+    if (body) {
+      options.headers["Content-Type"]="application/json";
+      options.body=JSON.stringify(body);
+    }
+    const response=await this.send(FAMILY_API+"family",options);
+    this.check(generation);
+    if(response.status===401) {
+      this.signOut();
+      this.notify("登录已失效，请重新登录家庭账号");
+      throw this.authError();
+    }
+    if(response.status===409) throw this.conflict();
+    if(response.status===413) throw new Error("家庭账本已达容量上限，请缩小照片后再试");
+    if(!response.ok) throw new Error("家庭同步暂时失败，请稍后重试");
+    const row = await response.json();
+    this.check(generation);
+    if(row===null && !body) return null;
+    if(!row?.updated_at || !Number.isFinite(Date.parse(row.updated_at)) ||
+       (!body && (!row.data || typeof row.data!=="object" || Array.isArray(row.data)))) throw new Error("家庭数据读取异常");
+    return row;
+  }
   async refresh(generation = this.generation) {
     const userId = this.check(generation);
     if (this.refreshing) return this.refreshing;
@@ -104,7 +191,7 @@ class StarbudCloudSync {
         throw new Error("暂时无法更新登录状态，请稍后重试");
       }
       if (!data?.access_token || data.user?.id !== userId) throw this.authError();
-      localStorage.setItem(this.sessionKey, JSON.stringify(data));
+      (this.tabOnly ? sessionStorage : localStorage).setItem(this.sessionKey, JSON.stringify(data));
       this.session = data;
     })();
     this.refreshing = pending;
@@ -142,6 +229,7 @@ class StarbudCloudSync {
     return Object.assign(new Error("云端数据已变更，请刷新后再试"), {code:"CONFLICT"});
   }
   async family(generation) {
+    if (this.session?.provider==="family") return this.familyRequest(generation);
     const user = encodeURIComponent(this.check(generation));
     const rows = await this.request("family_state?user_id=eq." + user + "&select=data,updated_at&limit=1", {}, generation);
     if (Array.isArray(rows) && !rows.length) return null;
@@ -153,6 +241,10 @@ class StarbudCloudSync {
     return row;
   }
   async store(data, version, generation) {
+    if (this.session?.provider==="family") {
+      const row = await this.familyRequest(generation,{data,version:version ?? null});
+      return row.updated_at;
+    }
     const userId = this.check(generation);
     const updated_at = new Date(Math.max(Date.now(), version ? Date.parse(version) + 1 : 0)).toISOString();
     const where = version ? "&user_id=eq." + encodeURIComponent(userId) + "&updated_at=eq." + encodeURIComponent(version) : "";

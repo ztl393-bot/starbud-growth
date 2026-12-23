@@ -45,6 +45,11 @@ const seed = {
   records: []
 };
 
+let stateKey = profileKey();
+let syncRevision = 0;
+let cloudReady = false;
+let pendingWrite = null;
+let syncError = "";
 let state = loadState();
 let currentView = "today";
 let parentTab = "overview";
@@ -68,14 +73,50 @@ function normalizeState(saved) {
     habitLogs: saved.habitLogs || {}
   };
 }
+// 早期版本的资料保留在原来的本机键。每个家庭使用自己的缓存，不将本机资料自动上传。
+function profileKey() {
+  const cloud = window.starbudCloud;
+  if (!cloud?.isSignedIn()) return STORAGE_KEY;
+  return STORAGE_KEY + ":family:" + encodeURIComponent(cloud.session.user.id);
+}
 function loadState() {
   try {
-    return normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY)));
+    return normalizeState(JSON.parse(localStorage.getItem(stateKey)));
   } catch { return structuredClone(seed); }
 }
+function selectProfile() {
+  syncRevision++;
+  cloudReady = false;
+  pendingWrite = null;
+  syncError = "";
+  stateKey = profileKey();
+  state = loadState();
+  document.getElementById("modal").close();
+  updateHeader();
+  setView(currentView === "parent" ? "parent" : "today");
+}
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  window.starbudCloud?.schedulePush(state);
+  if (stateKey !== profileKey()) return selectProfile();
+  syncRevision++;
+  localStorage.setItem(stateKey, JSON.stringify(state));
+  if (stateKey !== STORAGE_KEY && cloudReady) {
+    const owner = stateKey;
+    const done = window.starbudCloud.push(state).then(() => {
+      if (stateKey !== owner || pendingWrite !== done) return;
+      syncError = "";
+      const status = document.getElementById("cloudState");
+      if (status) status.textContent = "成长资料已保存到当前家庭。";
+    }).catch(err => {
+      if (stateKey !== owner || pendingWrite !== done) return;
+      syncError = "更改已留在本设备，云同步失败。" + err.message;
+      const status = document.getElementById("cloudState");
+      if (status) status.textContent = syncError;
+      toast(syncError);
+    }).finally(() => {
+      if (pendingWrite === done) pendingWrite = null;
+    });
+    pendingWrite = done;
+  }
   updateHeader();
 }
 function getContent(id) { return state.contents.find(x => x.id === id); }
@@ -134,7 +175,7 @@ function renderToday() {
 function timeGreeting() { const h = new Date().getHours(); return h < 11 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好"; }
 function taskCard(t) {
   const m = moduleMeta[t.content.module];
-  return `<article class="task-card ${t.done ? "done" : ""}" style="--tint:${m.accent}18"><div class="task-icon">${t.content.emoji || m.icon}</div><div><span class="pill">${m.label}</span><h3>${escapeHtml(t.content.title)}</h3><p>${escapeHtml(t.content.detail)}</p></div><button class="complete-btn" data-task="${t.id}" aria-label="${t.done ? "取消完成" : "完成任务"}">✓</button></article>`;
+  return `<article class="task-card ${t.done ? "done" : ""}" style="--tint:${m.accent}18"><div class="task-icon">${escapeHtml(t.content.emoji || m.icon)}</div><div><span class="pill">${m.label}</span><h3>${escapeHtml(t.content.title)}</h3><p>${escapeHtml(t.content.detail)}</p></div><button class="complete-btn" data-task="${t.id}" aria-label="${t.done ? "取消完成" : "完成任务"}">✓</button></article>`;
 }
 function moduleCard(key, m) {
   const count = state.contents.filter(x => x.module === key && x.active).length;
@@ -148,7 +189,7 @@ function renderModuleLesson(module) {
   const meta = moduleMeta[module];
   document.getElementById("pageTitle").textContent = meta.label;
   if (!items.length) { document.getElementById("appContent").innerHTML = '<div class="empty">这个课程还没有内容，请让家长添加。</div>'; return; }
-  document.getElementById("appContent").innerHTML = '<div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'课程</h2><p>'+meta.description+'</p></div><button class="secondary" data-action="back-modules">返回</button></div><div class="lesson-library">'+items.map(item=>'<article class="lesson-entry"><div class="lesson-entry-icon">'+(item.emoji||meta.icon)+'</div><div><span class="pill">'+escapeHtml(item.difficulty)+'</span><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.detail)+'</p></div><button class="primary" data-lesson="'+item.id+'">开始</button></article>').join('')+'</div>';
+  document.getElementById("appContent").innerHTML = '<div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'课程</h2><p>'+meta.description+'</p></div><button class="secondary" data-action="back-modules">返回</button></div><div class="lesson-library">'+items.map(item=>'<article class="lesson-entry"><div class="lesson-entry-icon">'+escapeHtml(item.emoji||meta.icon)+'</div><div><span class="pill">'+escapeHtml(item.difficulty)+'</span><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.detail)+'</p></div><button class="primary" data-lesson="'+item.id+'">开始</button></article>').join('')+'</div>';
 }
 function openLesson(id) {
   const item=getContent(id); if(!item) return;
@@ -157,11 +198,11 @@ function openLesson(id) {
   if(item.module==="math" && item.questions?.length) return renderMathQuestion(id,0);
   if(item.module==="poetry" && item.poem) {
     const poemText=[item.title,item.poem.author,...item.poem.lines].join("，");
-    document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' 古诗共读</h2><p>先听一遍，再跟读，最后试着背一背</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card poem-card"><div class="lesson-emoji">'+(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><small>'+escapeHtml(item.poem.author)+'</small><div class="poem-lines">'+item.poem.lines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')+'</div><div class="answer-options"><button class="option" data-speak="'+escapeHtml(poemText)+'">🔊 听古诗</button><button class="option primary-option" data-finish-lesson="'+item.id+'">我会朗读了</button></div></article></div>';
+    document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' 古诗共读</h2><p>先听一遍，再跟读，最后试着背一背</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card poem-card"><div class="lesson-emoji">'+escapeHtml(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><small>'+escapeHtml(item.poem.author)+'</small><div class="poem-lines">'+item.poem.lines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')+'</div><div class="answer-options"><button class="option" data-speak="'+escapeHtml(poemText)+'">🔊 听古诗</button><button class="option primary-option" data-finish-lesson="'+item.id+'">我会朗读了</button></div></article></div>';
     return;
   }
   const speak = item.module==="english" ? '<button class="option" data-speak="'+escapeHtml(item.title+'. '+item.detail)+'">🔊 听一听</button>' : '<button class="option" data-action="practice-try">跟着家长试一试</button>';
-  document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'</h2><p>'+escapeHtml(item.difficulty)+'</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card"><div class="lesson-emoji">'+(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.detail)+'</p><div class="answer-options">'+speak+'<button class="option primary-option" data-finish-lesson="'+item.id+'">我完成了</button></div></article></div>';
+  document.getElementById("appContent").innerHTML='<div class="practice"><div class="section-head"><div><h2>'+meta.icon+' '+meta.label+'</h2><p>'+escapeHtml(item.difficulty)+'</p></div><button class="secondary" data-module="'+item.module+'">返回课程</button></div><article class="lesson-card"><div class="lesson-emoji">'+escapeHtml(item.emoji||meta.icon)+'</div><h2>'+escapeHtml(item.title)+'</h2><p>'+escapeHtml(item.detail)+'</p><div class="answer-options">'+speak+'<button class="option primary-option" data-finish-lesson="'+item.id+'">我完成了</button></div></article></div>';
 }
 function renderMathQuestion(id,index,selected="") {
   const item=getContent(id), q=item?.questions?.[index]; if(!q) return finishPractice(id);
@@ -202,7 +243,7 @@ function renderHabits() {
   const recent=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d;});
   document.getElementById("appContent").innerHTML='<div class="welcome"><div><h2>今天的好习惯</h2><p>每天做好一点点，慢慢变成自己的能力。</p></div><button class="secondary" data-action="add-habit">＋ 新习惯</button></div>'+
     '<section class="habit-overview"><div class="progress-ring" style="--progress:'+pct+'%"><b>'+completed+'/'+active.length+'</b></div><div><small>今日进度</small><h2>'+(completed===active.length&&active.length?'全部完成，真棒！':'还有 '+(active.length-completed)+' 个小习惯')+'</h2><p>连续全部完成 <b>'+habitStreak()+'</b> 天</p></div></section>'+
-    '<div class="habit-list">'+active.map(h=>'<button class="habit-card '+(done.has(h.id)?'done':'')+'" data-habit="'+h.id+'"><span class="habit-check">'+(done.has(h.id)?'✓':'')+'</span><span class="habit-emoji">'+h.emoji+'</span><span><b>'+escapeHtml(h.title)+'</b><small>'+escapeHtml(h.period)+'</small></span><em>'+(done.has(h.id)?'已完成':'+1 ⭐')+'</em></button>').join('')+'</div>'+
+    '<div class="habit-list">'+active.map(h=>'<button class="habit-card '+(done.has(h.id)?'done':'')+'" data-habit="'+h.id+'"><span class="habit-check">'+(done.has(h.id)?'✓':'')+'</span><span class="habit-emoji">'+escapeHtml(h.emoji)+'</span><span><b>'+escapeHtml(h.title)+'</b><small>'+escapeHtml(h.period)+'</small></span><em>'+(done.has(h.id)?'已完成':'+1 ⭐')+'</em></button>').join('')+'</div>'+
     '<div class="section-head"><div><h2>最近7天</h2><p>全部完成的一天会点亮一片叶子</p></div></div><div class="habit-week">'+recent.map(d=>{const key=dateKey(d),ids=habitDoneIds(key),all=active.length&&active.every(h=>ids.has(h.id));return '<div class="'+(all?'complete':'')+'"><span>🍃</span><b>'+['日','一','二','三','四','五','六'][d.getDay()]+'</b><small>'+ids.size+'/'+active.length+'</small></div>'}).join('')+'</div>';
 }
 function toggleHabit(id) {
@@ -281,24 +322,64 @@ function renderParent() {
   const labels = { overview:"概览", content:"内容库", schedule:"学习计划", goals:"周目标", records:"学习记录", settings:"设置" };
   document.getElementById("appContent").innerHTML = `<div class="panel"><div class="parent-tabs">${Object.entries(labels).map(([k,v])=>`<button class="parent-tab ${parentTab===k?"active":""}" data-parent-tab="${k}">${v}</button>`).join("")}</div><div id="parentPane">${parentPane()}</div></div>`;
 }
-function cloudPanel() {
+function cloudPanel(mode = "signin") {
   const cloud = window.starbudCloud;
-  if (cloud?.isSignedIn()) return `<div class="section-head"><div><h3>☁️ 云同步</h3><p>已登录：${escapeHtml(cloud.userEmail())}</p></div></div><div class="panel"><p><span class="pill">同步已开启</span> 修改内容后会自动上传，其他设备登录同一账号即可获取数据。</p><div class="settings-actions"><button class="primary" data-action="sync-now">立即同步</button><button class="secondary" data-action="cloud-signout">退出登录</button></div></div>`;
-  return `<div class="section-head"><div><h3>☁️ 开启云同步</h3><p>首次配置 Supabase 项目后，使用家庭邮箱登录</p></div></div><div class="panel"><div class="form-grid"><label class="span-2">Supabase 项目地址<input id="cloudUrl" type="url" value="${escapeHtml(cloud?.config?.url||"")}" placeholder="https://xxxx.supabase.co"></label><label class="span-2">公开密钥（anon key）<textarea id="cloudKey" placeholder="eyJ...">${escapeHtml(cloud?.config?.anonKey||"")}</textarea></label><label>家庭邮箱<input id="cloudEmail" type="email" autocomplete="email" placeholder="name@example.com"></label><label>密码<input id="cloudPassword" type="password" minlength="6" autocomplete="current-password" placeholder="至少6位"></label></div><div class="settings-actions"><button class="primary" data-action="cloud-signin">登录并同步</button><button class="secondary" data-action="cloud-signup">首次注册</button></div></div>`;
+  if (cloud?.isSignedIn()) {
+    return `<section class="family-panel" id="cloudPanel">
+      <h3>家庭账号 · ${escapeHtml(cloud.userEmail())}</h3>
+      <p id="cloudState" role="status">${escapeHtml(syncError || (cloudReady ? "当前家庭的成长记录和零用钱可在其他设备登录后查看。" : "正在读取家庭资料…"))}</p>
+      <div class="settings-actions">
+        <button class="primary" data-action="sync-now">立即同步</button>
+        <button class="secondary" data-action="cloud-signout">退出登录</button>
+      </div></section>`;
+  }
+  const legacy = mode === "legacy";
+  const signup = mode === "signup";
+  const recover = mode === "recover";
+  const createPassword = signup || recover;
+  const title = signup ? "注册家庭账号" : recover ? "重设家庭密码" : legacy ? "原邮箱登录" : "家庭登录";
+  const tip = signup ? "无需邮箱。注册后请保存一次性显示的家庭恢复码。" :
+    recover ? "请输入注册时的用户名和最近一次保存的恢复码。" :
+    legacy ? "适用于之前用邮箱注册的家庭账号。" : "与零用钱账本共用账号。本机资料单独保留。";
+  return `<section class="family-panel" id="cloudPanel">
+    <h3>${title}</h3><p>${tip}</p>
+    <form id="cloudForm" method="post" data-mode="${mode}">
+      <label>${legacy ? "家庭邮箱" : "用户名"}
+        <input id="cloudUser" type="${legacy ? "email" : "text"}" autocomplete="username" autocapitalize="none" spellcheck="false"
+          required placeholder="${legacy ? "原注册邮箱" : signup ? "3–24 位汉字、字母、数字、_ 或 -" : "请输入家庭用户名"}"></label>
+      ${recover ? `<label>家庭恢复码<input id="cloudRecoveryInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴保存的恢复码" required></label>` : ""}
+      <label>${recover ? "新密码" : "密码"}
+        <input id="cloudPassword" type="password" autocomplete="${createPassword ? "new-password" : "current-password"}" required
+          minlength="${legacy ? 6 : 8}" placeholder="${createPassword ? "8–128 个字符" : "请输入密码"}"></label>
+      ${legacy ? `<details class="legacy-setup"><summary>原云端设置</summary>
+        <label>Supabase 项目地址<input id="cloudUrl" type="url" value="${escapeHtml(cloud?.config?.url || "")}"></label>
+        <label>公开密钥（anon key）<textarea id="cloudKey">${escapeHtml(cloud?.config?.anonKey || "")}</textarea></label>
+      </details>` : ""}
+      <div class="family-options"><label><input id="cloudRemember" type="checkbox" checked>记住登录状态</label>
+        ${mode === "signin" ? `<button type="button" class="text-link" id="cloudReset" data-cloud-mode="recover">忘记密码</button>` : ""}
+      </div>
+      <div role="alert" id="cloudError"></div>
+      <button class="primary" type="submit" id="cloudSubmit">${signup ? "创建家庭账号" : recover ? "重设密码并登录" : "登录并同步"}</button>
+      <div class="family-options">
+        ${mode === "signin" ? `<button type="button" class="text-link" id="cloudRegister" data-cloud-mode="signup">首次注册</button>
+          <button type="button" class="text-link" id="cloudLegacy" data-cloud-mode="legacy">原邮箱登录</button>` :
+          `<button type="button" class="text-link" data-cloud-mode="signin">返回用户名登录</button>`}
+      </div>
+    </form></section>`;
 }
 function parentPane() {
   if (parentTab === "overview") {
     const doneToday = todayTasks().filter(x=>x.done).length;
     return `<div class="grid stats"><div class="stat-card"><small>今日完成</small><strong>${doneToday}/${todayTasks().length}</strong></div><div class="stat-card"><small>累计学习</small><strong>${state.records.length}</strong></div><div class="stat-card"><small>内容数量</small><strong>${state.contents.length}</strong></div><div class="stat-card"><small>可用星星</small><strong>${state.rewards.stars}</strong></div></div><div class="section-head"><div><h3>最近完成</h3><p>自动记录孩子完成的内容</p></div></div>${recordsTable(state.records.slice(-5).reverse())}`;
   }
-  if (parentTab === "content") return `<div class="section-head"><div><h3>课程内容库</h3><p>内容保存在当前浏览器，可随时维护</p></div><button class="primary" data-action="add-content">＋ 添加内容</button></div>${contentTable()}`;
+  if (parentTab === "content") return `<div class="section-head"><div><h3>课程内容库</h3><p>${stateKey === STORAGE_KEY ? "内容保存在当前浏览器" : "内容保存在当前家庭账号"}，可随时维护</p></div><button class="primary" data-action="add-content">＋ 添加内容</button></div>${contentTable()}`;
   if (parentTab === "schedule") {
     const plannedIds = new Set(tasksForDate(planDate).map(x=>x.contentId));
     return '<div class="section-head plan-head"><div><h3>安排学习任务</h3><p>可提前安排本周任意一天，建议每天 3–6 项</p></div><label>计划日期<input id="planDate" type="date" value="'+planDate+'"></label></div><div class="table-wrap"><table><thead><tr><th>加入</th><th>课程</th><th>内容</th><th>难度</th></tr></thead><tbody>'+state.contents.filter(x=>x.active).map(x=>'<tr><td><input type="checkbox" data-schedule="'+x.id+'" '+(plannedIds.has(x.id)?'checked':'')+'></td><td>'+moduleMeta[x.module].icon+' '+moduleMeta[x.module].label+'</td><td><b>'+escapeHtml(x.title)+'</b><br><small>'+escapeHtml(x.detail)+'</small></td><td>'+escapeHtml(x.difficulty)+'</td></tr>').join('')+'</tbody></table></div>';
   }
   if (parentTab === "goals") return '<div class="section-head"><div><h3>每周成长目标</h3><p>目标是节奏提醒，不用于比较和排名</p></div></div><div class="goal-settings">'+Object.entries(moduleMeta).map(([key,m])=>'<label><span>'+m.icon+' '+m.label+'</span><input type="number" min="0" max="14" value="'+Number(state.weeklyGoals[key]||0)+'" data-goal="'+key+'"><small>本周已完成 '+moduleProgress(key)+' 次</small></label>').join('')+'</div><div class="settings-actions"><button class="primary" data-action="save-goals">保存周目标</button></div>';
   if (parentTab === "records") return `<div class="section-head"><div><h3>学习记录</h3><p>这里记录每一次任务完成情况</p></div></div>${recordsTable(state.records.slice().reverse())}`;
-  return `<div class="section-head"><div><h3>基础设置</h3><p>登录云端后，手机和电脑会共享同一份数据</p></div></div><div class="form-grid"><label>孩子称呼<input id="settingName" value="${escapeHtml(state.profile.childName)}"></label><label>年龄<input id="settingAge" type="number" min="2" max="12" value="${state.profile.age}"></label><label>宠物名字<input id="settingPet" value="${escapeHtml(state.profile.petName)}"></label><label>每日建议任务数<input id="settingGoal" type="number" min="1" max="10" value="${state.profile.dailyGoal}"></label></div><div class="settings-actions"><button class="primary" data-action="save-settings">保存设置</button><button class="danger" data-action="reset-data">恢复示例数据</button></div>${cloudPanel()}`;
+  return `${cloudPanel()}<div class="section-head"><div><h3>基础设置</h3><p>${stateKey === STORAGE_KEY ? "当前修改保存在本机" : "修改将保存到当前家庭账号"}</p></div></div><div class="form-grid"><label>孩子称呼<input id="settingName" value="${escapeHtml(state.profile.childName)}"></label><label>年龄<input id="settingAge" type="number" min="2" max="12" value="${Number(state.profile.age)}"></label><label>宠物名字<input id="settingPet" value="${escapeHtml(state.profile.petName)}"></label><label>每日建议任务数<input id="settingGoal" type="number" min="1" max="10" value="${Number(state.profile.dailyGoal)}"></label></div><div class="settings-actions"><button class="primary" data-action="save-settings">保存设置</button><button class="danger" data-action="reset-data">恢复示例数据</button></div>`;
 }
 function contentTable() {
   return `<div class="table-wrap"><table><thead><tr><th>课程</th><th>内容</th><th>难度</th><th>状态</th><th>操作</th></tr></thead><tbody>${state.contents.map(x=>`<tr><td>${moduleMeta[x.module].icon} ${moduleMeta[x.module].label}</td><td><b>${escapeHtml(x.title)}</b><br><small>${escapeHtml(x.detail)}</small></td><td>${escapeHtml(x.difficulty)}</td><td><span class="pill">${x.active?"启用":"停用"}</span></td><td><div class="row-actions"><button class="icon-btn" data-edit-content="${x.id}" title="编辑">✎</button><button class="icon-btn" data-toggle-content="${x.id}" title="切换状态">${x.active?"⏸":"▶"}</button></div></td></tr>`).join("")}</tbody></table></div>`;
@@ -328,34 +409,154 @@ function saveContent(id) {
   else state.contents.push({id:crypto.randomUUID(),...data,active:true});
   saveState(); document.getElementById("modal").close(); renderParent(); toast("内容已保存");
 }
-async function cloudAuth(mode) {
-  const url = document.getElementById("cloudUrl")?.value.trim();
-  const key = document.getElementById("cloudKey")?.value.trim();
-  const email = document.getElementById("cloudEmail")?.value.trim();
-  const password = document.getElementById("cloudPassword")?.value;
-  if (!url || !key || !email || !password) return toast("请完整填写云项目、邮箱和密码");
-  if (password.length < 6) return toast("密码至少需要6位");
-  try {
-    window.starbudCloud.configure(url, key);
-    const result = mode === "signup" ? await window.starbudCloud.signUp(email, password) : await window.starbudCloud.signIn(email, password);
-    if (!result.access_token) return toast("注册成功，请先查收邮件完成验证");
-    await reconcileCloud(); renderParent(); toast("云同步已开启");
-  } catch (error) { toast(error.message); }
+let authBusy = false;
+const codeDialog = document.getElementById("cloudRecoveryDialog");
+const recoveryText = document.getElementById("cloudRecoveryCode");
+const copyHint = document.getElementById("cloudCopyStatus");
+
+function clearRecovery() {
+  recoveryText.textContent = "";
+  codeDialog.close();
 }
 
-async function reconcileCloud() {
-  const remote = await window.starbudCloud.pull();
-  if (!remote) return window.starbudCloud.push(state);
-  // 在手机上先开通账本时，云端可能还没有成长档案。不要用空对象清掉本机学习记录。
-  if (!Object.keys(remote.data).length) return;
-  state = normalizeState(remote.data);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  updateHeader();
+codeDialog.addEventListener("cancel", event => event.preventDefault());
+document.getElementById("cloudRecoveryCopy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(recoveryText.textContent);
+    copyHint.textContent = "已复制。请保存在只有家长能看到的地方。";
+  } catch {
+    copyHint.textContent = "请长按恢复码，手动选择并复制。";
+  }
+};
+document.getElementById("cloudRecoverySaved").onclick = () => {
+  clearRecovery();
+  syncNow();
+};
+
+document.addEventListener("submit", event => {
+  if (event.target.id !== "cloudForm") return;
+  event.preventDefault();
+  cloudAuth(event.target);
+});
+
+async function cloudAuth(form) {
+  if (authBusy) return;
+  const cloud = window.starbudCloud;
+  const mode = form.dataset.mode;
+  const legacy = mode === "legacy";
+  const user = form.querySelector("#cloudUser").value.trim();
+  const secret = form.querySelector("#cloudPassword");
+  const recovery = form.querySelector("#cloudRecoveryInput");
+  const remember = form.querySelector("#cloudRemember").checked;
+  const submit = form.querySelector("#cloudSubmit");
+  const label = submit.textContent;
+  const error = form.querySelector("#cloudError");
+  error.textContent = "";
+  if (!legacy && !/^[\p{Script=Han}a-zA-Z0-9_-]{3,24}$/u.test(user)) {
+    error.textContent = "用户名请用 3–24 位汉字、字母、数字、下划线或短横线。";
+    return;
+  }
+  if (!legacy && ([...secret.value].length < 8 || [...secret.value].length > 128)) {
+    error.textContent = "密码长度应为 8–128 个字符。";
+    return;
+  }
+  if (legacy && form.querySelector(".legacy-setup").open) {
+    const url = form.querySelector("#cloudUrl").value.trim();
+    const key = form.querySelector("#cloudKey").value.trim();
+    if (!/^https:\/\/[^/?#@\s]+\/?$/.test(url) || !key) {
+      error.textContent = "请输入原项目的 HTTPS 地址和公开密钥。";
+      return;
+    }
+    cloud.configure(url, key);
+  }
+  authBusy = true;
+  for (const button of form.querySelectorAll("button")) button.disabled = true;
+  submit.textContent = "正在连接…";
+  try {
+    const request = mode === "signup" ? cloud.signUp(user, secret.value, remember)
+      : mode === "recover" ? cloud.recover(user, recovery.value.trim(), secret.value, remember)
+      : cloud.signIn(user, secret.value, remember);
+    secret.value = "";
+    if (recovery) recovery.value = "";
+    const result = await request;
+    if (!result?.access_token || !cloud.isSignedIn()) throw new Error("登录尚未完成，请重试。");
+    selectProfile();
+    if (result.recovery_code) {
+      recoveryText.textContent = result.recovery_code;
+      copyHint.textContent = "恢复码只显示这一次，重设密码后旧码失效。";
+      codeDialog.showModal();
+    } else {
+      await syncNow();
+    }
+  } catch (err) {
+    const message = /invalid login/i.test(err.message) ? "邮箱或密码不正确，请重新输入。" : err.message;
+    if (error.isConnected) error.textContent = message;
+    else toast(message);
+  } finally {
+    authBusy = false;
+    submit.textContent = label;
+    for (const button of form.querySelectorAll("button")) button.disabled = false;
+  }
 }
 
 async function syncNow() {
-  try { await reconcileCloud(); if (currentView === "parent") renderParent(); toast("已与云端同步"); }
-  catch (error) { toast(error.message); }
+  const cloud = window.starbudCloud;
+  if (!cloud?.isSignedIn() || stateKey !== profileKey()) return selectProfile();
+  const revision = ++syncRevision;
+  const status = document.getElementById("cloudState");
+  if (status) status.textContent = "正在读取家庭资料…";
+  try {
+    await pendingWrite;
+    if (revision !== syncRevision || stateKey !== profileKey()) return;
+    if (cloudReady && syncError) {
+      if (!confirm("本设备有未同步的更改。要将这份成长档案上传到当前家庭吗？将覆盖该家庭在其他设备上更新的成长记录，零用钱账本不受影响。")) {
+        if (status) status.textContent = syncError;
+        return;
+      }
+      await cloud.push(state);
+      if (revision !== syncRevision || stateKey !== profileKey()) return;
+    }
+    const remote = await cloud.pull();
+    if (revision !== syncRevision || stateKey !== profileKey()) return;
+    // 先在账本注册的家庭可能还没有成长资料。不能用旧本机档案填充新家庭。
+    if (remote && Object.keys(remote.data).length) {
+      state = normalizeState(remote.data);
+      localStorage.setItem(stateKey, JSON.stringify(state));
+    }
+    cloudReady = true;
+    syncError = "";
+    updateHeader();
+    if (currentView !== "lesson") setView(currentView);
+    toast("家庭资料已同步");
+  } catch (err) {
+    if (revision !== syncRevision) return;
+    if (stateKey !== profileKey()) selectProfile();
+    else {
+      if (!cloudReady) syncError = err.message + " 请点立即同步重试。";
+      if (status) status.textContent = syncError || err.message;
+    }
+    toast(err.message);
+  }
+}
+async function cloudSignOut() {
+  if (pendingWrite) {
+    const button = document.querySelector("[data-action=cloud-signout]");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在保存…";
+    }
+    const owner = stateKey;
+    while (pendingWrite && stateKey === owner) await pendingWrite;
+    if (stateKey !== owner || stateKey !== profileKey()) return;
+  }
+  if (cloudReady && syncError && !confirm("成长资料还没上传。下次登录时云端资料可能会覆盖本设备的更改。仍要退出吗？")) {
+    renderParent();
+    return;
+  }
+  window.starbudCloud.signOut();
+  clearRecovery();
+  selectProfile();
+  toast("已退出家庭账号，切回本机档案");
 }
 function saveGoals() {
   document.querySelectorAll("[data-goal]").forEach(input => state.weeklyGoals[input.dataset.goal]=Math.max(0,Number(input.value)||0));
@@ -370,6 +571,13 @@ function saveSettings() {
 }
 
 document.addEventListener("click", e => {
+  if (stateKey !== STORAGE_KEY && !cloudReady && e.target.closest(
+    "[data-task],[data-habit],[data-next-question],[data-finish-lesson],[data-pet],[data-toggle-content],[data-save-content],[data-save-moment],[data-save-habit],[data-delete-moment],[data-schedule],[data-practice],[data-action^=save-],[data-action=reset-data]"
+  )) {
+    e.preventDefault();
+    toast(syncError ? "请先到家长中心的设置中同步家庭资料" : "正在读取家庭资料，请稍后再试");
+    return;
+  }
   if (e.target.closest('[value="cancel"]')) { e.preventDefault(); document.getElementById("modal").close(); return; }
   const view = e.target.closest("[data-view]")?.dataset.view; if (view) return setView(view);
   const task = e.target.closest("[data-task]")?.dataset.task; if (task) return toggleTask(task);
@@ -396,10 +604,13 @@ document.addEventListener("click", e => {
   if (action === "add-moment") return openMomentModal();
   if (action === "add-habit") return openHabitModal();
   if (action === "practice-try") return toast("跟着示范做一遍，再点完成");
-  if (action === "cloud-signin") return cloudAuth("signin");
-  if (action === "cloud-signup") return cloudAuth("signup");
+  const mode = e.target.closest("[data-cloud-mode]")?.dataset.cloudMode;
+  if (mode && !authBusy) {
+    document.getElementById("cloudPanel").outerHTML = cloudPanel(mode);
+    return;
+  }
   if (action === "sync-now") return syncNow();
-  if (action === "cloud-signout") { window.starbudCloud.signOut(); renderParent(); return toast("已退出云同步"); }
+  if (action === "cloud-signout") return cloudSignOut();
   if (action === "reset-data") { if(confirm("确定恢复示例数据吗？当前记录会被清除。")){state=structuredClone(seed);saveState();renderParent();} }
   if (e.target.closest("[data-practice]")) { state.rewards.stars++; saveState(); toast("认真尝试也值得一颗星 ⭐"); setView("modules"); }
 });
@@ -410,6 +621,13 @@ document.addEventListener("change", e => {
 document.getElementById("mobileMenu").addEventListener("click",()=>document.querySelector(".sidebar").classList.toggle("open"));
 document.getElementById("quickPet").addEventListener("click",()=>setView("pet"));
 
-window.addEventListener("cloud-error", event => toast(event.detail));
+window.addEventListener("cloud-error", event => {
+  if (stateKey !== profileKey()) {
+    clearRecovery();
+    selectProfile();
+  }
+  toast(event.detail);
+});
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 buildNav(); updateHeader(); setView("today");
 if (window.starbudCloud?.isSignedIn()) syncNow();

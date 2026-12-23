@@ -209,13 +209,27 @@ body { background:linear-gradient(155deg,#e2f5ff,#f1f5ff 35%,#f6f3ff 70%,#eef6ff
 .intro { padding-left:5.5%; margin:14px 0 18px; aspect-ratio:2.15; border-radius:24px; display:flex; flex-direction:column; justify-content:center; gap:4px; color:#243e86; border:1px solid #c5ddfa; }
 .intro p { font-size:clamp(12px,3.4vw,15px); color:#355487; }
 .intro h1 { font-size:clamp(23px,6.45vw,30px); }
-#loginForm { display:flex; flex-direction:column; background:#ffffffee; border:1px solid #dde8fd; padding:22px; border-radius:24px; box-shadow:0 9px 24px #5275b112; }
-#accessHint { font-size:14px; color:#566d92; margin:8px 0 18px; line-height:1.6; overflow-wrap:anywhere; }
+#loginForm, #recoveryPanel { display:flex; flex-direction:column; background:#ffffffee; border:1px solid #dde8fd; padding:22px; border-radius:24px; box-shadow:0 9px 24px #5275b112; }
+#accessHint, #recoveryHint { font-size:14px; color:#566d92; margin:8px 0 18px; line-height:1.6; overflow-wrap:anywhere; }
+#credentials { min-width:0; }
 #credentials label, .product-label { font-weight:600; font-size:14.5px; }
-#credentials input { margin:7px 0 14px; border-radius:13px; height:47px; width:100%; padding:0 13px; border:1px solid #d2e1f6; background:#f9fbff; }
-#loginError:not(:empty) { margin:1px 0 12px; color:#ac3650; font-size:14px; }
+#credentials input:not([type=checkbox]) { display:block; margin:7px 0 14px; border-radius:13px; height:47px; width:100%; padding:0 13px; border:1px solid #d2e1f6; background:#f9fbff; }
+#credentials #password { margin-bottom:1px; }
+.auth-row { display:flex; align-items:center; justify-content:space-between; margin:0 0 7px; gap:4px; }
+#credentials .auth-row label { display:flex; align-items:center; gap:7px; min-height:44px; font-weight:500; color:#465b86; cursor:pointer; }
+#remember { width:18px; height:18px; margin:0; accent-color:#4e63c6; }
+#loginError:not(:empty) { margin:1px 0 12px; color:#ac3650; font-size:14px; overflow-wrap:anywhere; }
 #login { margin:5px 0 0; }
-#signup,#logout { padding:12px 0 0; margin-top:9px; color:#495fba; font-weight:600; font-size:15px; }
+#loginOptions { display:flex; align-items:center; margin-top:13px; }
+#loginOptions button, #logout, #returnLogin, #recover { min-height:44px; color:#4258aa; font-weight:600; font-size:15px; }
+#loginOptions button { flex:1; }
+#loginOptions::before { content:""; order:1; height:16px; width:1px; background:#d4e1fa; }
+#legacyLogin { order:2; }
+#logout, #returnLogin { margin-top:13px; }
+#recover { font-size:14px; }
+#recoveryCode { user-select:all; -webkit-user-select:all; font:600 18px/1.6 ui-monospace,monospace; letter-spacing:.04em; padding:16px 12px; border-radius:15px; background:#eff5ff; border:1px solid #d6e4f9; color:#233d85; text-align:center; overflow-wrap:anywhere; }
+#copyRecovery { color:#3954ab; font-weight:600; min-height:46px; }
+#copyStatus { font-size:14px; color:#465b86; text-align:center; margin-bottom:12px; }
 #useDevice { display:flex; margin:16px auto 0; padding:12px; color:#3a5f99; font-weight:650; }
 #useDevice .line { width:16px; }
 .note { text-align:center; color:#65789b; font-size:12px; }
@@ -238,7 +252,15 @@ button:disabled { opacity:.54; cursor:wait; }
 #choices button { margin-top:4px; font-size:14px; padding:14px 10px; gap:9px; }
 #choices span { font-size:13px; }
 #status:not(:empty) { text-align:center; }
-@media(max-height:720px){ .intro { margin-top:9px; } #loginForm { padding:16px; } .save-row { margin-top:13px; } .sync-bar { margin-top:4px; } }
+@media(max-height:720px){
+  .intro { margin:9px 0 12px; aspect-ratio:auto; min-height:114px; }
+  .intro img { width:36px; height:36px; }
+  #loginForm, #recoveryPanel { padding:16px; }
+  #accessHint { margin:5px 0 10px; }
+  #loginOptions, #logout, #returnLogin, #useDevice { margin-top:7px; }
+  .save-row { margin-top:13px; }
+  .sync-bar { margin-top:4px; }
+}
 @media(max-width:360px){ .sync-bar { gap:7px; } #ledger h1 { gap:4px; } #chooseWeek { font-size:13px; } .breakdown>div { gap:5px; } }
 @media(max-height:635px) {
   .back { min-height:25px; padding:5px 0 0; }
