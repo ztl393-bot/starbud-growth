@@ -15,6 +15,7 @@
   };
   const getTime = value => new Date(value).toTimeString().slice(0,5);
   const localPref = "starbud-wallet-local-preferred-v1";
+  let deviceLink = new URLSearchParams(location.search).get("mode")==="device";
   let mode, owner, book, version, week, seenDay, editing, draft, toastTimer;
   let filter = "all", saving = false, loading = false, requestId = 0, ticket = 0;
   const currentOwner = () => cloud.isSignedIn() ? cloud.session.user.id : null;
@@ -188,7 +189,6 @@
       $("#loginError").textContent = /invalid login/i.test(error.message) ? "账号或密码不正确，请重新输入。" :
         /email not confirmed/i.test(error.message) ? "请先在邮箱中确认注册。" :
         error instanceof TypeError ? "暂时无法连接家庭服务，请稍后再试。" : error.message;
-      if (loginView!=="email") cloud.offerDirect($("#loginError"),error);
     }
   }
 
@@ -223,8 +223,13 @@
       filter = "all";
       try {
         if (family) localStorage.removeItem(localPref);
-        else localStorage.setItem(localPref,"1");
+        else if (!deviceLink) localStorage.setItem(localPref,"1");
       } catch {}
+      // 本机直达链接不修改家庭会话和原浏览偏好。主动切回家庭后，刷新仍显示家庭账本。
+      if (family && deviceLink) {
+        deviceLink=false;
+        history.replaceState(history.state,"",location.pathname+"?version=10");
+      }
       $("#gate").hidden = true;
       $("#ledger").hidden = false;
       $("#loginForm").reset();
@@ -233,7 +238,6 @@
     } catch (error) {
       if (token !== ticket) return;
       showLogin(error.message);
-      if (target==="family" && cloud.session?.provider==="family") cloud.offerDirect($("#loginError"),error);
     }
   }
 
@@ -299,7 +303,7 @@
     $("#fill").style.width = (stats.balance*100/stats.total)+"%";
     const family = mode === "family";
     $("#syncLabel").textContent = family ? "家庭账本 · 已同步" : "本机账本 · 仅此浏览器";
-    $("#account").textContent = family ? "账号" : "家庭登录";
+    $("#account").textContent = family ? "账号" : cloud.isSignedIn() ? "家庭账本" : "家庭登录";
     $("#photoNotice").textContent = family ? "照片将压缩后保存到家庭账号" : "照片和账单仅保存在当前浏览器";
     document.querySelectorAll("[data-type]").forEach(el=>el.setAttribute("aria-pressed",el.dataset.type===filter));
     const list = $("#rows");
@@ -554,7 +558,7 @@
   showLogin();
   let preferDevice = false;
   try { preferDevice = localStorage.getItem(localPref) === "1"; } catch {}
-  if (preferDevice) access("device");
+  if (deviceLink || preferDevice) access("device");
   else if (cloud.isSignedIn()) access("family");
   else if (cover?.fromLink) access("device");
 })();

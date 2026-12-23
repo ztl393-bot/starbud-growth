@@ -505,7 +505,6 @@ async function cloudAuth(form) {
     const message = /invalid login/i.test(err.message) ? "邮箱或密码不正确，请重新输入。" : err.message;
     if (error.isConnected) {
       error.textContent = message;
-      if (!legacy) cloud.offerDirect(error,err);
     }
     else toast(message);
   } finally {

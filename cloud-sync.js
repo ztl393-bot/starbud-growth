@@ -1,6 +1,5 @@
 const STARBUD_DEFAULT_CLOUD = { url: "https://bhejmpgnetzkryezyftp.supabase.co", anonKey: "sb_publishable_c3mQaQrjaVcdEUTWwdsQLA_TylYoAHv" };
 const FAMILY_API = "https://starbud-family-sync.ztl393.chatgpt.site/v1/";
-const FAMILY_DIRECT = FAMILY_API.replace("/v1/","/mobile/wallet.html?version=9");
 class StarbudCloudSync {
   constructor() {
     this.storageKey = "starbud-cloud-config-v1";
@@ -106,16 +105,7 @@ class StarbudCloudSync {
   connectionError() {
     const offline=typeof navigator!=="undefined" && navigator.onLine===false;
     return Object.assign(new Error(offline ? "当前设备已离线，联网后请重试。" :
-      "没能连上家庭服务。微信内可点右上角「…」用浏览器打开，或换用 Wi-Fi 后重试。"),{code:"NETWORK"});
-  }
-  offerDirect(container,error) {
-    if (error?.code!=="NETWORK" || typeof location==="undefined" || location.origin!=="https://ztl393-bot.github.io") return;
-    const link=document.createElement("a");
-    link.href=FAMILY_DIRECT;
-    link.textContent="打开家庭账本直连入口";
-    link.referrerPolicy="no-referrer";
-    link.style.cssText="display:block;margin-top:8px;color:#285abd;text-decoration:underline;font-weight:bold";
-    container.append(link);
+      "当前网络无法连接家庭服务，请稍后重试。"),{code:"NETWORK"});
   }
   async familyFetch(path,options,generation,retry=true) {
     for(let step=0;step<2;step++){
